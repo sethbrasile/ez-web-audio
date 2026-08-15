@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2019",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "MDN — Visualizations with Web Audio API",
+  "sourceUrl": "https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API/Visualizations_with_Web_Audio_API",
+  "sourceDate": null,
+  "ecosystem": "Web Audio API",
+  "audience": "developers connecting live audio data to a visual presentation",
+  "job": "Render waveform or frequency visualizations from a Web Audio graph.",
+  "observation": "MDN's visualization guidance pairs analyser data with an explicit animation/rendering loop rather than offering a single self-contained audio primitive.",
+  "quote": "we need to collect the audio data, and draw it on a canvas",
+  "tags": ["example", "alternative", "gotcha"],
+  "confidence": "demonstrated",
+  "bias": "MDN instructional documentation; direct architectural example, not evidence of a desired application design.",
+  "productLayers": ["foundation", "expressive-audio"],
+  "implication": "Visual-analysis docs should name the caller responsibilities beyond audio: a render target, frame loop, and data-buffer management.",
+  "documentationCandidate": "Recipe: analyser-to-canvas visualizer with explicitly caller-owned rendering loop."
+}

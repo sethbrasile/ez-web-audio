@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2009",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "MDN — AnalyserNode.getByteFrequencyData",
+  "sourceUrl": "https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode/getByteFrequencyData",
+  "sourceDate": "2024-07-21",
+  "ecosystem": "Web Audio API",
+  "audience": "developers building spectrum-driven visuals or controls",
+  "job": "Read live frequency-domain data from an audio graph.",
+  "observation": "The native analyser copies frequency bins into a Uint8Array and has explicit behavior when the supplied array length differs from frequencyBinCount.",
+  "quote": "excess elements are dropped" ,
+  "tags": ["alternative", "gotcha", "example"],
+  "confidence": "demonstrated",
+  "bias": "MDN reference documentation; browser API behavior, not a user-research account.",
+  "productLayers": ["foundation", "expressive-audio"],
+  "implication": "Analysis examples should say exactly what data shape is returned and avoid obscuring buffer sizing behind a convenience API.",
+  "documentationCandidate": "Recipe: analyser frequency bins into a visualization, including buffer sizing."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2017",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "@types/meyda package notice",
+  "sourceUrl": "https://www.npmjs.com/package/%40types/meyda",
+  "sourceDate": null,
+  "ecosystem": "Meyda",
+  "audience": "TypeScript developers evaluating audio-analysis package setup",
+  "job": "Obtain accurate types without installing redundant type packages.",
+  "observation": "The DefinitelyTyped stub is deprecated because Meyda provides its own type definitions.",
+  "quote": "meyda provides its own type definitions, so you don't need this installed",
+  "tags": ["gotcha", "tip", "alternative"],
+  "confidence": "demonstrated",
+  "bias": "Registry package notice; specific to Meyda's type packaging and not a feature-quality claim.",
+  "productLayers": ["acquisition"],
+  "implication": "The install page should state whether first-party TypeScript declarations ship with the package and discourage obsolete companion installs.",
+  "documentationCandidate": "Install troubleshooting: bundled TypeScript declarations and obsolete @types packages."
+}

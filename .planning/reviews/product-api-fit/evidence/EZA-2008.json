@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2008",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "tonal package README — modular imports",
+  "sourceUrl": "https://github.com/tonaljs/tonal/blob/main/README.md?plain=1",
+  "sourceDate": null,
+  "ecosystem": "Tonal",
+  "audience": "bundle-conscious JavaScript developers",
+  "job": "Use only the music-theory operations needed by an application.",
+  "observation": "Tonal supports individual package imports for smaller bundles rather than requiring its umbrella package.",
+  "quote": "reduce bundle sizes even more by installing the modules individually",
+  "tags": ["alternative", "tip", "language"],
+  "confidence": "demonstrated",
+  "bias": "Maintainer README; scope and package-layout evidence, without measured bundle figures.",
+  "productLayers": ["musical-systems"],
+  "implication": "Package-selection documentation should explain whether musical utilities are independently importable and what each import adds.",
+  "documentationCandidate": "API reference: minimal musical-utility imports and when full musical systems are unnecessary."
+}

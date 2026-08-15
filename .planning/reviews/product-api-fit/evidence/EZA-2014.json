@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2014",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "MDN — Web MIDI API",
+  "sourceUrl": "https://developer.mozilla.org/en-US/docs/Web/API/Web_MIDI_API",
+  "sourceDate": null,
+  "ecosystem": "Web MIDI API",
+  "audience": "developers connecting MIDI controllers or files to browser instruments",
+  "job": "Receive MIDI messages in a browser and translate them into instrument behavior.",
+  "observation": "MDN documents Web MIDI as browser access to MIDI devices but marks the feature as limited availability rather than a universal baseline.",
+  "quote": "This feature is not Baseline because it does not work in some of the most widely-used browsers.",
+  "tags": ["gotcha", "alternative", "pain"],
+  "confidence": "demonstrated",
+  "bias": "MDN compatibility documentation; direct browser-support signal but does not specify a product fallback strategy.",
+  "productLayers": ["musical-systems", "foundation"],
+  "implication": "MIDI-facing recipes must provide a compatibility warning and keep keyboard/pointer controls as a separate fallback path.",
+  "documentationCandidate": "Compatibility guide: Web MIDI capability detection and non-MIDI interaction fallback."
+}

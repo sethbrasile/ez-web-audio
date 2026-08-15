@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2005",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "tone package README — Effects",
+  "sourceUrl": "https://www.npmjs.com/package/tone",
+  "sourceDate": null,
+  "ecosystem": "Tone.js",
+  "audience": "developers routing sources through effects",
+  "job": "Create serial and parallel effect routing for expressive sound design.",
+  "observation": "Tone documents both serial and parallel connections, including a source shared by multiple effect inputs.",
+  "quote": "connections can run serially or in parallel",
+  "tags": ["alternative", "competitor", "example"],
+  "confidence": "demonstrated",
+  "bias": "Maintainer documentation; establishes routing vocabulary but not novice comprehension.",
+  "productLayers": ["expressive-audio"],
+  "implication": "Effect documentation should teach graph ownership and cleanup alongside serial/parallel routing examples.",
+  "documentationCandidate": "Recipe: serial and parallel effect chains with lifecycle ownership."
+}

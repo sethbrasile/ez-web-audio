@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2013",
+  "capturedAt": "2026-08-15",
+  "sourceType": "public-project",
+  "sourceTitle": "Magenta GitHub organization",
+  "sourceUrl": "https://github.com/magenta",
+  "sourceDate": "2026-07-29",
+  "ecosystem": "Magenta",
+  "audience": "developers evaluating current AI-music tooling",
+  "job": "Identify whether AI-music tools are active enough to be relevant integration alternatives.",
+  "observation": "The organization lists a recently updated open-weights live-music model and an actively updated browser-oriented Magenta.js repository.",
+  "quote": "Magenta RealTime 2: An Open-Weights Live Music Model",
+  "tags": ["alternative", "competitor", "language"],
+  "confidence": "probable",
+  "bias": "Project organization listing; activity signal only, not evidence that a particular JavaScript API is production-ready.",
+  "productLayers": ["musical-systems", "acquisition"],
+  "implication": "AI-search-facing docs should mention that EZ Audio can be a rendering/control layer, not make unsupported claims of owning generation models.",
+  "documentationCandidate": "Integration boundary note: generated events/audio versus client-side playback and effects."
+}

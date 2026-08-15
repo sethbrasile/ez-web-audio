@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2010",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "Meyda package README",
+  "sourceUrl": "https://www.npmjs.com/package/meyda",
+  "sourceDate": "2024-08-15",
+  "ecosystem": "Meyda",
+  "audience": "developers extracting audio features in JavaScript",
+  "job": "Obtain offline or real-time audio features on top of Web Audio.",
+  "observation": "Meyda positions itself as an audio-feature extraction layer and explicitly supports both offline and real-time extraction through the Web Audio API.",
+  "quote": "supports both offline feature extraction as well as real-time feature extraction",
+  "tags": ["alternative", "competitor", "language"],
+  "confidence": "demonstrated",
+  "bias": "Maintainer package description; package was last published two years before capture, so current maintenance should not be inferred.",
+  "productLayers": ["expressive-audio"],
+  "implication": "Analysis documentation should distinguish basic native analyser data from higher-level feature extraction and name the integration boundary.",
+  "documentationCandidate": "Comparison: native AnalyserNode data versus feature-extraction libraries such as Meyda."
+}

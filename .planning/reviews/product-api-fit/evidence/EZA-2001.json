@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2001",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "tone package README — Starting Audio",
+  "sourceUrl": "https://www.npmjs.com/package/tone",
+  "sourceDate": null,
+  "ecosystem": "Tone.js",
+  "audience": "browser developers adding an instrument or sequencer",
+  "job": "Make browser audio audible after a user interaction.",
+  "observation": "Tone explicitly requires an awaited start call from a user-action listener and warns that early scheduling/playback can fail audibly.",
+  "quote": "Scheduling or playing audio before the AudioContext is running will result in silence or incorrect scheduling.",
+  "tags": ["pain", "trigger", "gotcha"],
+  "confidence": "demonstrated",
+  "bias": "Maintainer documentation for a shared browser constraint; direct but Tone-specific recovery API.",
+  "productLayers": ["foundation", "expressive-audio", "musical-systems"],
+  "implication": "A canonical gesture-to-ready recipe and the scheduling-before-ready failure mode are high-value documentation for any expressive path.",
+  "documentationCandidate": "Troubleshooting recipe: user gesture, readiness await, then scheduling."
+}

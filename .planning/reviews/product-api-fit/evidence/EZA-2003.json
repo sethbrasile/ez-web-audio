@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2003",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "tone package README — Instruments",
+  "sourceUrl": "https://www.npmjs.com/package/tone",
+  "sourceDate": null,
+  "ecosystem": "Tone.js",
+  "audience": "developers building playable browser instruments",
+  "job": "Play overlapping notes without manually allocating monophonic synth voices.",
+  "observation": "Tone describes its base synths as monophonic and delegates multi-note allocation to PolySynth.",
+  "quote": "automatically handles the note allocation so you can pass in multiple notes",
+  "tags": ["alternative", "competitor", "example"],
+  "confidence": "demonstrated",
+  "bias": "Maintainer feature documentation; describes Tone ownership rather than EZ Audio capability.",
+  "productLayers": ["musical-systems"],
+  "implication": "Any PolySynth documentation should declare voice allocation/stealing ownership and not imply that basic playback is automatically polyphonic.",
+  "documentationCandidate": "API guide: monophonic source versus explicit PolySynth voice manager."
+}

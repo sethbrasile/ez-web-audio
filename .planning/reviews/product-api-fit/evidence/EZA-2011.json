@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2011",
+  "capturedAt": "2026-08-15",
+  "sourceType": "issue",
+  "sourceTitle": "Meyda issue #1664 — spectrogram-analysis capability request",
+  "sourceUrl": "https://github.com/meyda/meyda/issues/1664",
+  "sourceDate": "2024-11-27",
+  "ecosystem": "Meyda",
+  "audience": "developers seeking higher-order spectrogram analysis",
+  "job": "obtain polynomial coefficients from spectrogram columns",
+  "observation": "The record was initially mischaracterized; the issue asks about a spectrogram-analysis capability and does not support a browser-compatibility or unusable-analyser claim.",
+  "quote": "is this not possible yet with your library?",
+  "tags": ["pain", "alternative"],
+  "confidence": "unknown",
+  "bias": "One feature question with no resolution; it does not establish a compatibility risk, maintenance state, or general analysis-library limitation.",
+  "productLayers": ["expressive-audio"],
+  "implication": "No compatibility or maintenance conclusion may rely on this record; it is excluded from synthesis pending a source that directly addresses the claimed boundary.",
+  "documentationCandidate": null
+}

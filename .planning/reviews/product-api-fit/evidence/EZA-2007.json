@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2007",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "tonal package README",
+  "sourceUrl": "https://www.npmjs.com/package/tonal",
+  "sourceDate": null,
+  "ecosystem": "Tonal",
+  "audience": "developers manipulating notes, chords, scales, and keys",
+  "job": "Calculate music-theory values without coupling that logic to sound generation.",
+  "observation": "Tonal describes itself as an abstraction library rather than a sound or playback engine.",
+  "quote": "It deals with abstractions (not actual music or sound).",
+  "tags": ["alternative", "language", "competitor"],
+  "confidence": "demonstrated",
+  "bias": "Maintainer package description; reliable scope statement, not an integration evaluation.",
+  "productLayers": ["musical-systems"],
+  "implication": "Musical vocabulary helpers should be documented as composable theory utilities, distinct from audio playback and synthesis responsibilities.",
+  "documentationCandidate": "Concept guide: music theory data versus audio generation, with Tonal as a complementary alternative."
+}

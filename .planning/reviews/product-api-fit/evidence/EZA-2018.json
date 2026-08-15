@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2018",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "tone package README — Signals",
+  "sourceUrl": "https://www.npmjs.com/package/tone",
+  "sourceDate": null,
+  "ecosystem": "Tone.js",
+  "audience": "developers automating synthesis/effect parameters",
+  "job": "Automate musical or expressive audio parameters smoothly.",
+  "observation": "Tone presents audio-rate signal control and parameter automation curves as a feature exposed over native Web Audio nodes.",
+  "quote": "audio-rate signal control over nearly everything",
+  "tags": ["alternative", "competitor", "example"],
+  "confidence": "demonstrated",
+  "bias": "Maintainer capability description; does not compare API ergonomics or resource cost.",
+  "productLayers": ["expressive-audio", "musical-systems"],
+  "implication": "Explain whether parameter ramping is a core expressive-audio primitive, and reserve audio-rate control graphs for advanced use cases.",
+  "documentationCandidate": "Progressive example: simple parameter ramping before custom modulation graphs."
+}

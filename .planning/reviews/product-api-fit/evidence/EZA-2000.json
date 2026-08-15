@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2000",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "tone package README",
+  "sourceUrl": "https://www.npmjs.com/package/tone",
+  "sourceDate": null,
+  "ecosystem": "Tone.js",
+  "audience": "browser developers building interactive musical audio",
+  "job": "Choose a browser music library that supplies transport, instruments, effects, and lower-level building blocks.",
+  "observation": "The current package positions itself as a musical framework spanning high-level DAW concepts and lower-level synthesis/effect construction.",
+  "quote": "global transport for synchronizing and scheduling events as well as prebuilt synths and effects",
+  "tags": ["competitor", "alternative", "language"],
+  "confidence": "demonstrated",
+  "bias": "Maintainer package description; strong evidence of intended scope, not comparative performance.",
+  "productLayers": ["expressive-audio", "musical-systems"],
+  "implication": "Documentation should state plainly whether EZ Audio is a focused native-Web-Audio layer or a replacement for a DAW-style musical framework.",
+  "documentationCandidate": "Scope comparison: application/expressive audio versus full musical transport-and-instrument frameworks."
+}

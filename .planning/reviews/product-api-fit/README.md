@@ -88,3 +88,9 @@ Pricing/model evidence is current official provider material accessed on `2026-0
 - External outreach: `not authorized`.
 
 This checkpoint freezes both approvals. The post-consent authentication, exact-model, billing-basis, protocol-change, and frontier-return gates remain mandatory; approval does not authorize a silent fallback or external outreach.
+
+## Task-boundary record
+
+| Boundary | Orchestrator tier | Why sufficient | Next mandatory escalation gate |
+| --- | --- | --- | --- |
+| Task 3 external corpus complete | `gpt-5.6-terra` / high | The frozen ranges, schema, corpus floor, saturation rule, and source-verification procedure bounded collection and primary-agent validation. | Task 4 remains `gpt-5.6-terra` / high only while reviewer outputs are independent; any Critical/High conflict, plan-changing interpretation, or conditional debate returns to `gpt-5.6-sol` / high (`xhigh` for a separately estimated debate). |

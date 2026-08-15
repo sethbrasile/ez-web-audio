@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2015",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "Web MIDI API specification",
+  "sourceUrl": "https://www.w3.org/TR/webmidi/",
+  "sourceDate": "2021-03-17",
+  "ecosystem": "Web MIDI API",
+  "audience": "developers writing lower-level browser MIDI integrations",
+  "job": "Access MIDI input/output ports and exchange MIDI messages from web applications.",
+  "observation": "The specification defines Web MIDI as a system for enumerating MIDI devices and sending/receiving MIDI messages, rather than defining a synthesis engine.",
+  "quote": "enabling Web applications to enumerate and select MIDI input and output devices",
+  "tags": ["alternative", "language", "competitor"],
+  "confidence": "demonstrated",
+  "bias": "Standards specification; authoritative protocol scope but dated and not an adoption survey.",
+  "productLayers": ["musical-systems", "foundation"],
+  "implication": "API docs should separate MIDI ingestion from note scheduling, voice allocation, and sound generation.",
+  "documentationCandidate": "Concept guide: MIDI input is an integration boundary, not an instrument implementation."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2020",
+  "capturedAt": "2026-08-15",
+  "sourceType": "public-project",
+  "sourceTitle": "tone-visualizer package README",
+  "sourceUrl": "https://www.npmjs.com/package/tone-visualizer",
+  "sourceDate": null,
+  "ecosystem": "Tone visualizer",
+  "audience": "developers adding a visualization companion to Tone.js",
+  "job": "Add an oscilloscope or spectrum visualizer to a Tone.js source.",
+  "observation": "A current third-party visualizer requires p5.js to be globally loaded and asks callers to supply Tone through configuration or window state.",
+  "quote": "p5.js must be loaded globally via <script> tag",
+  "tags": ["gotcha", "alternative", "tip"],
+  "confidence": "probable",
+  "bias": "Third-party package README with low adoption signal; evidence of one integration pattern, not a framework-wide requirement.",
+  "productLayers": ["expressive-audio", "acquisition"],
+  "implication": "Keep first-party analysis/visualization recipes dependency-light and declare global-script or bundler assumptions if a companion is used.",
+  "documentationCandidate": "Integration note: external visualizers may impose global dependency and bundler constraints."
+}

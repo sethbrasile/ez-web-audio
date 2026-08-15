@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2002",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "tone package README — Scheduling",
+  "sourceUrl": "https://www.npmjs.com/package/tone",
+  "sourceDate": null,
+  "ecosystem": "Tone.js",
+  "audience": "developers scheduling rhythmic interactive audio",
+  "job": "Schedule musically aligned events without relying on imprecise JavaScript callback timing.",
+  "observation": "Tone exposes a global transport and passes a sample-accurate event time into callbacks.",
+  "quote": "Since Javascript callbacks are not precisely timed, the sample-accurate time of the event is passed into the callback.",
+  "tags": ["pain", "alternative", "competitor"],
+  "confidence": "demonstrated",
+  "bias": "Maintainer description of its scheduling model; does not establish user demand frequency.",
+  "productLayers": ["musical-systems"],
+  "implication": "Guidance must mark sample-accurate musical scheduling as a separate responsibility from simple one-shot playback.",
+  "documentationCandidate": "Concept guide: audio-context scheduling versus musical transport scheduling."
+}

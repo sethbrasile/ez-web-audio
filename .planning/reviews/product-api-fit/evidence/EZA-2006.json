@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2006",
+  "capturedAt": "2026-08-15",
+  "sourceType": "issue",
+  "sourceTitle": "Tone.js issue #1034 — Velocity sample mapping for sampler instrument",
+  "sourceUrl": "https://github.com/Tonejs/Tone.js/issues/1034",
+  "sourceDate": "2022-02-10",
+  "ecosystem": "Tone.js",
+  "audience": "developers producing realistic sampled instruments",
+  "job": "Express velocity as timbral sample selection rather than gain alone.",
+  "observation": "A 2022 feature request says current sampler velocity affects gain but not timbre; the issue is closed as not planned.",
+  "quote": "Currently, I see the velocity only impacts the gain factor which is not ideal",
+  "tags": ["pain", "objection", "competitor"],
+  "confidence": "probable",
+  "bias": "Single 2022 contributor request and stale closure; useful historical unmet-need signal, not representative prevalence or a verified defect.",
+  "productLayers": ["musical-systems"],
+  "implication": "Do not claim a general sampler owns velocity-layer mapping without a tested contract; document the escape hatch or exclusion instead.",
+  "documentationCandidate": "Comparison boundary: note/gain velocity versus multi-sample velocity-layer selection."
+}

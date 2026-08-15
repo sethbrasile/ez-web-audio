@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2016",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "npm Docs — Searching for and choosing packages to download",
+  "sourceUrl": "https://docs.npmjs.com/searching-for-and-choosing-packages-to-download/",
+  "sourceDate": "2025-02-13",
+  "ecosystem": "npm",
+  "audience": "JavaScript developers selecting dependencies",
+  "job": "Search for and compare packages before adding a library.",
+  "observation": "npm says search results can be sorted by downloads, dependents, and last-published date, making freshness and usage visible selection signals.",
+  "quote": "download counts, most dependents, and last published date",
+  "tags": ["tip", "language", "alternative"],
+  "confidence": "demonstrated",
+  "bias": "Registry operator documentation; describes npm's discovery controls, not a universal quality rubric.",
+  "productLayers": ["acquisition"],
+  "implication": "Package-facing docs should expose maintenance, module format, and compatibility signals where developers naturally compare alternatives.",
+  "documentationCandidate": "Acquisition reference: supported package manager, import style, maintenance signal, and compatibility baseline."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2012",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "@magenta/music package README",
+  "sourceUrl": "https://www.npmjs.com/package/%40magenta/music?activeTab=dependencies",
+  "sourceDate": null,
+  "ecosystem": "Magenta.js",
+  "audience": "developers adding browser machine-learning music models",
+  "job": "Combine a generative music model with playback in a browser application.",
+  "observation": "Magenta's browser bundles deliberately exclude Tone.js and TensorFlow.js, requiring the application to bring and coordinate those dependencies.",
+  "quote": "You need to bring your own Tone.js for the player, and tfjs for the model",
+  "tags": ["pain", "alternative", "gotcha"],
+  "confidence": "demonstrated",
+  "bias": "Maintainer package instructions; describes this integration architecture, not current model quality or adoption.",
+  "productLayers": ["musical-systems", "acquisition"],
+  "implication": "AI-music integration examples need an explicit dependency and ownership boundary: model generation, theory/MIDI representation, and audio rendering are separate layers.",
+  "documentationCandidate": "Architecture guide: AI music model output to playback, with caller-owned model and renderer dependencies."
+}

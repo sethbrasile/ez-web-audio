@@ -1,0 +1,19 @@
+{
+  "id": "EZA-2004",
+  "capturedAt": "2026-08-15",
+  "sourceType": "official-doc",
+  "sourceTitle": "tone package README — Sampler",
+  "sourceUrl": "https://www.npmjs.com/package/tone",
+  "sourceDate": null,
+  "ecosystem": "Tone.js",
+  "audience": "developers turning sparse note samples into an instrument",
+  "job": "Build a playable sample instrument from files mapped to notes.",
+  "observation": "Tone's sampler pitch-shifts supplied note files to fill gaps and treats the resulting sampler as polyphonic.",
+  "quote": "will pitch shift the samples to fill in gaps between notes",
+  "tags": ["alternative", "competitor", "example"],
+  "confidence": "demonstrated",
+  "bias": "Maintainer package documentation; an advertised capability, not a quality comparison.",
+  "productLayers": ["musical-systems"],
+  "implication": "Sampler docs need a concise statement of note mapping, pitch-shift behavior, load readiness, and polyphony boundary.",
+  "documentationCandidate": "Recipe: build a sampled instrument from sparse note files, with explicit loading and disposal."
+}
