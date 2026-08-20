@@ -57,10 +57,21 @@ These are audit observations only. No public documentation was changed during th
 - Confidence: demonstrated
 - Priority signal: supporting
 
+### Candidate: State the current-and-future global-control boundary before the first resource loads
+- Source: Task 05 desktop Safari UAT; `setGlobalVolume()` current-tree contract
+- Audience: application developers
+- Product layer: foundation
+- Observed friction: The fixture’s volume slider had no audible effect because the `Track` and `Sound` objects already existed before the managed global bus was first installed; the UI initially overstated the result as a current-and-future pass.
+- Suggested form: troubleshooting
+- Suggested content: State that global controls must be installed before resource creation for current behavior, show how to route existing instances deliberately, and do not label an invoked call as an audible global-control assertion.
+- Canonical public API: `setGlobalVolume`, `muteAll`, `setMasterDestination`, `setDestination`
+- Confidence: demonstrated
+- Priority signal: blocking
+
 ## Tally
 
-- Candidates recorded after deduplication: 5
-- Blocking: 2
+- Candidates recorded after deduplication: 6
+- Blocking: 3
 - High-value: 2
 - Supporting/speculative: 1
 - Public documentation changed: none

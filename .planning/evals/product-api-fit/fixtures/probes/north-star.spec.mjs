@@ -16,7 +16,7 @@ for (const fixture of fixtureNames) {
 
     await page.getByTestId('mute').click()
     await page.getByTestId('volume').fill('0.25')
-    await expect(page.getByTestId('journey-state')).toContainText('global: current+future')
+    await expect(page.getByTestId('journey-state')).toContainText('global: invoked')
 
     await page.getByTestId('graduate').click()
     await expect(page.getByTestId('journey-state')).toContainText('graduation: resource-preserved')

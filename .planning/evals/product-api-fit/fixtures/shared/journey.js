@@ -29,8 +29,10 @@ export function mountJourney(adapter, target = document.body) {
   }
   target.querySelector('[data-testid="audio-intent"]').addEventListener('click', () => run(adapter.intent, { intent: 'handled', recovery: 'listener-installed' }))
   target.querySelector('[data-testid="overlap"]').addEventListener('click', () => run(adapter.overlap, { overlaps: 3 }))
-  target.querySelector('[data-testid="mute"]').addEventListener('click', () => run(adapter.mute, { global: 'current+future' }))
-  target.querySelector('[data-testid="volume"]').addEventListener('input', event => run(() => adapter.volume(Number(event.target.value)), { global: 'current+future' }))
+  // A headless state transition proves only that the global-control call ran.
+  // Audible current/future coverage belongs to the companion listening UAT.
+  target.querySelector('[data-testid="mute"]').addEventListener('click', () => run(adapter.mute, { global: 'invoked' }))
+  target.querySelector('[data-testid="volume"]').addEventListener('input', event => run(() => adapter.volume(Number(event.target.value)), { global: 'invoked' }))
   target.querySelector('[data-testid="graduate"]').addEventListener('click', () => run(adapter.graduate, { graduation: 'resource-preserved' }))
   target.querySelector('[data-testid="leave-route"]').addEventListener('click', () => run(adapter.cleanup, { cleanup: 'complete' }))
   render()
