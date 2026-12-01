@@ -51,7 +51,7 @@ if ([createSound, useVueSound, useReactSound].some(value => typeof value !== 'fu
   // Each marked fence is a separate module, just as if a reader pasted it
   // into a fresh TypeScript file. Keep compiler errors traceable to the page.
   async function addExamples(path, prefix) {
-    const markdown = await readFile(path, 'utf8')
+    const markdown = (await readFile(path, 'utf8')).replaceAll('\r\n', '\n')
     for (const match of markdown.matchAll(/^<!-- typecheck -->\n\n?```(typescript|ts|tsx|vue)\n([\s\S]*?)^```/gm)) {
       const [, lang, fence] = match
       const line = markdown.slice(0, match.index).split('\n').length

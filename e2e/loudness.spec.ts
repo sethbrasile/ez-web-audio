@@ -78,9 +78,13 @@ for (const path of ['synth-keyboard', 'polysynth', 'soundfont-piano', 'xy-pad'])
       ? page.getByRole('application')
       : page.getByRole('button', { name: /^Play C4$/ })
     await control.hover()
-    await page.mouse.down()
-    await expect.poll(() => sampleMaxPeak(page, 200)).toBeGreaterThan(AUDIBLE)
-    const peak = await sampleMaxPeak(page, 350)
+    const [attack] = await Promise.all([sampleMaxPeak(page, 350, true), page.mouse.down()])
+    let peak = attack
+    await expect.poll(async () => {
+      peak = Math.max(peak, await sampleMaxPeak(page, 200))
+      return peak
+    }).toBeGreaterThan(AUDIBLE)
+    peak = Math.max(peak, await sampleMaxPeak(page, 350))
     await page.mouse.up()
     expect(peak).toBeLessThanOrEqual(NO_CLIP)
     await expect.poll(() => sampleMaxPeak(page, 250), { timeout: 15000 }).toBeLessThan(0.005)
