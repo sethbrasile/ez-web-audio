@@ -4,7 +4,6 @@ import { ValidationError } from '../errors'
 
 /**
  * Map of built-in control type names to their string literals.
- * @internal
  */
 export interface ControlTypeMap {
   frequency: 'frequency'

@@ -262,6 +262,30 @@ describe('sequence', () => {
   })
 
   describe('live BPM changes', () => {
+    it.each([false, true])('preserves elapsed beats when changing BPM (paused: %s)', (paused) => {
+      const seq = new Sequence(transport, { length: 8 })
+      const cb = vi.fn()
+      seq.at(4.25, cb)
+      let clock = 0
+      Object.defineProperty(audioContext, 'currentTime', { get: () => clock, configurable: true })
+      transport.start()
+      clock = 2 // Four beats at 120 BPM.
+      if (paused) {
+        transport.pause()
+        clock += 4
+      }
+      transport.bpm = 60
+      if (paused)
+        transport.start()
+
+      const expected = clock + 0.25
+      clock += 0.2
+      vi.advanceTimersByTime(50)
+      expect(cb).toHaveBeenCalledOnce()
+      expect(cb.mock.calls[0][0]).toBeCloseTo(expected)
+      seq.dispose()
+    })
+
     it('uses current BPM parameter for scheduling', () => {
       const cb = vi.fn()
       const seq = new Sequence(transport, { length: '4m' })
