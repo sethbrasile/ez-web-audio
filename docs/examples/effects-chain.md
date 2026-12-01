@@ -33,6 +33,8 @@ Each effect is inserted using `addEffects()`, which wires the effects into the a
 
 ### Building a Chain
 
+<!-- typecheck -->
+
 ```typescript
 import {
   createCompressor,
@@ -45,7 +47,7 @@ import {
 const source = await createOscillator({ frequency: 440, type: 'sawtooth' })
 
 const delay = createDelay({ time: 0.3, feedback: 0.4, mix: 0.3 })
-const reverb = createReverb({ decay: 2.5, wet: 0.35 })
+const reverb = createReverb({ decay: 2.5, mix: 0.35 })
 const compressor = createCompressor({ threshold: -24, ratio: 4 })
 const eq = createEQ({ low: 0, mid: 0, high: 2 })
 

@@ -9,6 +9,8 @@ GrainPlayer creates continuous textures and pad sounds from an audio buffer usin
 
 ## Basic Usage
 
+<!-- typecheck -->
+
 ```typescript
 import { createGrainPlayer, createSound } from 'ez-web-audio'
 
@@ -55,12 +57,15 @@ grains.stop() // Stop and reset
 
 ## Effects and Volume
 
+<!-- typecheck -->
+
 ```typescript
-import { createGrainPlayer, createReverb } from 'ez-web-audio'
+import { createGrainPlayer, createReverb, createSound } from 'ez-web-audio'
 
-const grains = await createGrainPlayer(buffer, { gain: 0.8 })
+const sample = await createSound('/sounds/pad.mp3')
+const grains = await createGrainPlayer(sample.audioBuffer, { gain: 0.8 })
 
-const reverb = createReverb({ decay: 3.0, wet: 0.4 })
+const reverb = createReverb({ decay: 3.0, mix: 0.4 })
 grains.addEffect(reverb)
 grains.changeGainTo(0.5)
 grains.changePanTo(-0.3)

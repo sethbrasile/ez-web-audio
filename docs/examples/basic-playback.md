@@ -23,11 +23,13 @@ Basic audio playback demo: click to load and play a sound effect with volume and
 
 ### Code
 
+<!-- typecheck -->
+
 ```typescript
 import { createSound } from 'ez-web-audio'
 
 // Load and play a sound on user interaction
-button.addEventListener('click', async () => {
+document.querySelector('button')?.addEventListener('click', async () => {
   const click = await createSound('/audio/click.mp3')
   click.play()
 })
@@ -48,6 +50,8 @@ Music track demo with play/pause/stop controls, seek slider, and real-time posit
 </llm-only>
 
 ### Code
+
+<!-- typecheck -->
 
 ```typescript
 import { createTrack } from 'ez-web-audio'
@@ -95,7 +99,7 @@ Choose the right class for your use case:
 | Feature | Sound | Track |
 |---------|-------|-------|
 | **Use case** | Sound effects, UI sounds | Music, podcasts, long audio |
-| **Overlapping plays** | Yes - each `play()` creates new source | No - one playback at a time |
+| **Overlapping plays** | One Sound instance per overlapping hit | One playback per Track |
 | **Pause/Resume** | No | Yes |
 | **Seek** | No | Yes |
 | **Position tracking** | No | Yes (position, percentPlayed) |
@@ -104,14 +108,15 @@ Choose the right class for your use case:
 
 ### When to Use Sound
 
-```typescript
-// Sound effects that may overlap
-const laser = await createSound('laser.mp3')
+<!-- typecheck -->
 
-// Rapid fire - each call creates a new playback
-laser.play()
-laser.play() // Overlaps with previous
-laser.play() // All three play simultaneously
+```typescript
+import { createSounds } from 'ez-web-audio'
+
+// Give each shot its own playback instance so its tail can ring out.
+const [firstShot, secondShot] = await createSounds(['laser.mp3', 'laser.mp3'])
+firstShot.play()
+secondShot.playIn(0.05)
 ```
 
 ### When to Use Track
@@ -179,6 +184,8 @@ track.on('end', () => { /* reached the end naturally */ })
 
 For better user experience, preload audio before it's needed:
 
+<!-- typecheck -->
+
 ```typescript
 import { createSound, isPreloaded, preload } from 'ez-web-audio'
 
@@ -201,6 +208,8 @@ if (isPreloaded('/audio/music.mp3')) {
 ## Error Handling
 
 Handle loading and playback errors gracefully:
+
+<!-- typecheck -->
 
 ```typescript
 import { AudioContextError, AudioLoadError, createSound } from 'ez-web-audio'
