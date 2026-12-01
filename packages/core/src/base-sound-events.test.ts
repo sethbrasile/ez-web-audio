@@ -101,6 +101,61 @@ describe('event System', () => {
   })
 
   describe('native completion', () => {
+    it('a stop scheduled before onset does not emit a natural end or mark the source playing', async () => {
+      vi.useFakeTimers()
+      try {
+        const buffer = audioContext.createBuffer(1, 44100, 44100)
+        const scheduled = new Sound(audioContext, buffer, {
+          setTimeout: window.setTimeout.bind(window),
+          clearTimeout: window.clearTimeout.bind(window),
+        })
+        const onEnd = vi.fn()
+        scheduled.on('end', onEnd)
+        const now = audioContext.currentTime
+        await scheduled.playAt(now + 2)
+        await scheduled.stopAt(now + 1)
+        scheduled.audioSourceNode.onended?.(new Event('ended'))
+        await vi.advanceTimersByTimeAsync(2100)
+        expect(scheduled.isPlaying).toBe(false)
+        expect(onEnd).not.toHaveBeenCalled()
+        scheduled.dispose()
+      }
+      finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('honors a rescheduled stop and emits stop once even when native completion arrives first', async () => {
+      let now = 0
+      Object.defineProperty(audioContext, 'currentTime', { get: () => now, configurable: true })
+      const pending: (() => void)[] = []
+      const scheduled = new Sound(audioContext, audioContext.createBuffer(1, 220500, 44100), {
+        setTimeout(fn) {
+          pending.push(fn)
+          return pending.length
+        },
+        clearTimeout: () => {},
+      })
+      const stopped = vi.fn()
+      const ended = vi.fn()
+      scheduled.on('stop', stopped).on('end', ended)
+      await scheduled.playAt(2)
+      await scheduled.stopAt(1)
+      await scheduled.stopAt(3)
+      now = 1
+      pending[1]()
+      now = 2
+      pending[0]()
+      expect(scheduled.isPlaying).toBe(true)
+      now = 3
+      scheduled.audioSourceNode.onended?.(new Event('ended'))
+      pending[2]()
+      expect(scheduled.isPlaying).toBe(false)
+      expect(stopped).toHaveBeenCalledOnce()
+      expect(ended).not.toHaveBeenCalled()
+      scheduled.dispose()
+    })
+
     it('keeps a slow buffer playing past its nominal duration and emits end when Web Audio finishes', async () => {
       vi.useFakeTimers()
       const buffer = audioContext.createBuffer(1, 44100, 44100)

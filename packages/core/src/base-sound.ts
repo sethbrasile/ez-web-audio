@@ -89,6 +89,7 @@ export interface BaseSoundOptions {
 export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof TMap]: CustomEvent<unknown> } = BaseSoundEventMap> extends TypedEventEmitter<TMap> implements Connectable, Playable {
   protected _isPlaying = false
   protected pendingStartNode: AudioScheduledSourceNode | null = null
+  private scheduledStopTime: number | null = null
   private _disposed = false
 
   /**
@@ -128,6 +129,7 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
    * @private
    */
   private _cancelPendingTimeouts(): void {
+    this.scheduledStopTime = null
     for (const id of this._pendingTimeoutIds) {
       this.clearTimeout(id)
     }
@@ -968,11 +970,18 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
         return
       }
 
+      const stopTime = this.scheduledStopTime
+      if (stopTime !== null && (stopTime <= this.startedPlayingAt || audioContext.currentTime >= stopTime)) {
+        this.finishScheduledStop(stopTime)
+        return
+      }
+
       // A short, scheduled buffer can finish while the page's animation
       // frames are suspended, before our scheduled start callback has run.
       if (this._isPlaying || this.pendingStartNode === sourceNode) {
         this._isPlaying = false
         this.pendingStartNode = null
+        this.scheduledStopTime = null
         this._onPlaybackEnded()
         this.emit('end', {
           time: this.audioContext.currentTime,
@@ -1070,18 +1079,24 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
     else {
       // Schedule precise audio stop via Web Audio API (sample-accurate)
       node.stop(time)
-      // Schedule state cleanup via JS timeout (approximate timing is fine for state/events)
+      this.scheduledStopTime = time
       this._trackedTimeout(() => {
-        this._cancelPendingTimeouts()
-        if (this._isPlaying) {
-          this._isPlaying = false
-          this.emit('stop', {
-            time: this.audioContext.currentTime,
-            source: this,
-          })
-          debugEvent(this, 'stop', this.audioContext.currentTime)
-        }
+        if (this.audioSourceNode === node && this.scheduledStopTime === time)
+          this.finishScheduledStop(time)
       }, (time - currentTime) * 1000)
+    }
+  }
+
+  // The audio thread may report the native end before the main thread runs
+  // the scheduled callback. Whichever arrives first owns the stop event.
+  private finishScheduledStop(time: number): void {
+    const hadStarted = time > this.startedPlayingAt && (this._isPlaying || this.pendingStartNode !== null)
+    this._cancelPendingTimeouts()
+    this._isPlaying = false
+    this.pendingStartNode = null
+    if (hadStarted) {
+      this.emit('stop', { time: this.audioContext.currentTime, source: this })
+      debugEvent(this, 'stop', this.audioContext.currentTime)
     }
   }
 
