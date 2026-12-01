@@ -1,17 +1,14 @@
 import type { Ref, ShallowRef } from 'vue'
+import type { Disposable } from './use-cleanup'
 import { ref, shallowRef } from 'vue'
-
-/** Minimal shape reset() probes for on the outgoing instance before discarding it. */
-interface MaybeDisposable {
-  stop?: () => void
-  dispose?: () => void
-}
+import { stopAndDispose } from './use-cleanup'
 
 export interface UseFactoryReturn<T, A extends unknown[]> {
   instance: ShallowRef<T | null>
   loading: Ref<boolean>
   error: Ref<Error | null>
   load: (...args: A) => Promise<T>
+  /** Disposes the current instance. A discarded load that later succeeds rejects with AbortError. */
   reset: () => void
 }
 
@@ -25,53 +22,46 @@ export function createFactoryComposable<T, A extends unknown[]>(
     let pending: Promise<T> | null = null
 
     function load(...args: A): Promise<T> {
-      if (instance.value)
+      if (instance.value !== null)
         return Promise.resolve(instance.value)
       if (pending)
         return pending
-      loading.value = true
-      error.value = null
-      pending = factory(...args)
+
+      // Invoke in the caller's gesture, including factories that throw before returning a promise.
+      const request: Promise<T> = new Promise<T>(resolve => resolve(factory(...args)))
         .then((created) => {
+          if (pending !== request) {
+            if (created !== instance.value)
+              stopAndDispose(created as Disposable, 'reset()')
+            throw new DOMException('The load was reset.', 'AbortError')
+          }
           instance.value = created
           return created
         })
         .catch((e) => {
-          error.value = e instanceof Error ? e : new Error(String(e))
+          if (pending === request)
+            error.value = e instanceof Error ? e : new Error(String(e))
           throw e
         })
         .finally(() => {
-          loading.value = false
-          pending = null
+          if (pending === request) {
+            pending = null
+            loading.value = false
+          }
         })
-      return pending
+      pending = request
+      error.value = null
+      loading.value = true
+      return request
     }
 
     function reset(): void {
-      // R17#1: reset() previously just nulled the ref, orphaning whatever
-      // live Worker/timer/node graph the outgoing instance held (Transport,
-      // GrainPlayer, LFO, PolySynth, Sequence, Sprite, ...). Mirrors
-      // useCleanup()'s disposeAll() — stop() then dispose(), each wrapped so
-      // a misbehaving instance can't stop reset() from completing.
-      const outgoing = instance.value as unknown as MaybeDisposable | null
-      if (outgoing) {
-        try {
-          outgoing.stop?.()
-        }
-        catch (e) {
-          console.warn('[ez-web-audio/vue] stop() failed during reset():', e)
-        }
-        try {
-          outgoing.dispose?.()
-        }
-        catch (e) {
-          console.warn('[ez-web-audio/vue] dispose() failed during reset():', e)
-        }
-      }
-
+      const outgoing = instance.value
+      pending = null
       instance.value = null
       error.value = null
-      pending = null
+      loading.value = false
+      stopAndDispose(outgoing as Disposable | null, 'reset()')
     }
 
     return { instance, loading, error, load, reset }

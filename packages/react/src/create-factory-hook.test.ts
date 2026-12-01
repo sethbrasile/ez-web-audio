@@ -144,32 +144,69 @@ describe('createFactoryHook', () => {
     expect(result.current.instance).toEqual({ id: 'b' })
   })
 
-  it('reset() during an in-flight load abandons it; a later load() re-invokes the factory', async () => {
+  it('disposes a late success after reset without replacing the next instance', async () => {
+    const old = { stop: vi.fn(), dispose: vi.fn() }
+    const replacement = { stop: vi.fn(), dispose: vi.fn() }
+    let resolveOld!: (value: typeof old) => void
     const factory = vi.fn()
-      .mockImplementationOnce(() => new Promise<{ id: string }>(() => {
-        // never resolves — simulates an abandoned in-flight load
-      }))
-      .mockResolvedValueOnce({ id: 'second' })
+      .mockImplementationOnce(() => new Promise<typeof old>((resolve) => { resolveOld = resolve }))
+      .mockResolvedValueOnce(replacement)
     const useFactory = createFactoryHook(factory)
     const { result } = renderHook(() => useFactory())
 
+    let abandoned!: Promise<unknown>
     act(() => {
-      void result.current.load()
+      abandoned = result.current.load()
     })
-
-    expect(factory).toHaveBeenCalledTimes(1)
-
     act(() => {
       result.current.reset()
     })
+    expect(result.current.loading).toBe(false)
 
-    let second: { id: string } | undefined
     await act(async () => {
-      second = await result.current.load()
+      await result.current.load()
+    })
+    await act(async () => {
+      resolveOld(old)
+      await expect(abandoned).rejects.toMatchObject({ name: 'AbortError' })
     })
 
-    expect(factory).toHaveBeenCalledTimes(2)
-    expect(second).toEqual({ id: 'second' })
+    expect(old.stop).toHaveBeenCalledOnce()
+    expect(old.dispose).toHaveBeenCalledOnce()
+    expect(replacement.dispose).not.toHaveBeenCalled()
+    expect(result.current.instance).toBe(replacement)
+    expect(result.current.error).toBeNull()
+  })
+
+  it('ignores a late failure while the replacement load is pending', async () => {
+    let rejectOld!: (reason: Error) => void
+    let resolveNext!: (value: string) => void
+    const factory = vi.fn()
+      .mockImplementationOnce(() => new Promise<string>((_, reject) => { rejectOld = reject }))
+      .mockImplementationOnce(() => new Promise<string>((resolve) => { resolveNext = resolve }))
+    const useFactory = createFactoryHook(factory)
+    const { result } = renderHook(() => useFactory())
+
+    let abandoned!: Promise<unknown>
+    let next!: Promise<unknown>
+    act(() => {
+      abandoned = result.current.load()
+      result.current.reset()
+      next = result.current.load()
+    })
+    await act(async () => {
+      rejectOld(new Error('old failure'))
+      await expect(abandoned).rejects.toThrow('old failure')
+    })
+    expect(result.current.error).toBeNull()
+    expect(result.current.loading).toBe(true)
+    expect(result.current.load()).toBe(next)
+    await act(async () => {
+      resolveNext('replacement')
+      await next
+    })
+    expect(result.current.instance).toBe('replacement')
+    expect(result.current.loading).toBe(false)
   })
 
   it('unmount mid-load causes no React setState-on-unmounted warnings and the promise still resolves', async () => {
