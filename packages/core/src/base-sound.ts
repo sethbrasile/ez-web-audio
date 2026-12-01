@@ -82,6 +82,7 @@ export interface BaseSoundOptions {
  */
 export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof TMap]: CustomEvent<unknown> } = BaseSoundEventMap> extends TypedEventEmitter<TMap> implements Connectable, Playable {
   protected _isPlaying = false
+  protected pendingStartNode: AudioScheduledSourceNode | null = null
   private _disposed = false
 
   /**
@@ -189,8 +190,7 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
   /**
    * @property duration
    *
-   * The duration of this sound. This is used to schedule the stop method to be called after the sound has finished playing. Not all
-   * `Sound` types have a useful `duration`, such as `Oscillator`
+   * The duration of this sound. Oscillators have no fixed duration.
    */
   public abstract duration: TimeObject
 
@@ -898,8 +898,6 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
     }
 
     const { audioContext } = this
-    const { currentTime } = audioContext
-    const duration = this.durationRaw
 
     // Cancel stale timeouts from any previous play cycle to prevent _isPlaying corruption
     this._cancelPendingTimeouts()
@@ -919,38 +917,22 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
 
     this.setup()
 
-    // Set _isPlaying before emitting 'play' so listeners see correct state (M-11)
-    // For the immediate case (time <= currentTime), set to true now so 'play' listeners
-    // see isPlaying === true. For scheduled-future case, setTimeout is still correct.
-    if (time <= currentTime) {
-      this._isPlaying = true
-    }
-    else {
+    const { currentTime } = audioContext
+    const sourceNode = this.audioSourceNode
+    sourceNode.start(time, this.startOffset)
+    this.startedPlayingAt = Math.max(time, currentTime)
+
+    this._isPlaying = time <= currentTime
+    this.pendingStartNode = this._isPlaying ? null : sourceNode
+    if (this.pendingStartNode) {
       this._trackedTimeout(() => {
-        this._isPlaying = true
+        if (this.pendingStartNode === sourceNode) {
+          this.pendingStartNode = null
+          this._isPlaying = true
+        }
       }, (time - currentTime) * 1000)
     }
 
-    // Emit play event
-    this.emit('play', {
-      time: currentTime,
-      source: this,
-    })
-
-    // Debug log for play event
-    debugEvent(this, 'play', currentTime, { startOffset: this.startOffset })
-
-    this.audioSourceNode.start(time, this.startOffset)
-    this.startedPlayingAt = time
-
-    // Consolidated onended handler: cleanup + 'end' event emission (H-1 fix)
-    // Merges disconnect cleanup (previously in Sound.setup()) with end event emission.
-    // This handler is the single owner of onended — Track._onPlaybackStarted() will
-    // override it with its own version that also emits 'end' (H-2 fix in Task 2).
-    // The handler binds ITS node locally: source nodes are single-use, so a node
-    // replaced by a later play() may still fire ended afterwards — it must clean up
-    // only itself, never the current source node.
-    const sourceNode = this.audioSourceNode
     sourceNode.onended = () => {
       // Cleanup: disconnect nodes to free memory (merged from Sound.setup())
       try {
@@ -967,30 +949,28 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
         return
       }
 
-      // Only emit 'end' if still playing (natural completion)
-      // If _isPlaying is false, it means stop() was called which already emitted 'stop'
-      if (this._isPlaying) {
+      // A short, scheduled buffer can finish while the page's animation
+      // frames are suspended, before our scheduled start callback has run.
+      if (this._isPlaying || this.pendingStartNode === sourceNode) {
         this._isPlaying = false
+        this.pendingStartNode = null
+        this._onPlaybackEnded()
         this.emit('end', {
           time: this.audioContext.currentTime,
           source: this,
           duration: this.durationRaw,
         })
-        // Debug log for end event
         debugEvent(this, 'end', this.audioContext.currentTime, { duration: this.durationRaw })
       }
     }
 
-    // if duration exists and is finite and not looping, schedule _isPlaying to false after duration has elapsed
-    if (duration && Number.isFinite(duration) && !this._isLooping) {
-      this._trackedTimeout(() => {
-        this._isPlaying = false
-      }, (duration - this.startOffset) * 1000)
-    }
-
-    // Hook for subclasses to add behavior when playback starts
     this._onPlaybackStarted()
+    this.emit('play', { time: currentTime, source: this })
+    debugEvent(this, 'play', currentTime, { startOffset: this.startOffset })
   }
+
+  /** Called when the current source finishes playback naturally. */
+  protected _onPlaybackEnded(): void {}
 
   /**
    * Hook method called after playback starts.
@@ -1054,12 +1034,12 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
         debugEvent(this, 'stop', this.audioContext.currentTime)
         node.stop()
       }
-      else if (this.startedPlayingAt > currentTime) {
+      else if (this.pendingStartNode === node) {
         // play() was scheduled for a future time and hasn't started yet —
         // cancel the pending start so the note never sounds. Without this,
         // stopping a lookahead-scheduled sound (e.g. Transport/Sequence)
         // silently no-oped and the note still fired after "stop".
-        this.startedPlayingAt = 0
+        this.pendingStartNode = null
         try {
           node.stop()
         }
@@ -1155,8 +1135,8 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
     this.changeGainTo(value)
   }
 
-  protected later(fn: () => void): void {
-    this._trackedTimeout(fn, 1)
+  protected later(fn: () => void, delayMillis = 1): void {
+    this._trackedTimeout(fn, delayMillis)
   }
 
   /**
@@ -1177,7 +1157,6 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
 
   /**
    * Protected getter for looping state. Override in subclasses that support looping.
-   * Used by playAt() to skip the duration timeout when looping is active.
    * @protected
    */
   protected get _isLooping(): boolean {
@@ -1271,8 +1250,9 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
     if (this._disposed)
       return
 
-    // Stop playback if currently playing
-    if (this._isPlaying) {
+    // Stop both audible and lookahead-scheduled sources.
+    if (this._isPlaying || this.pendingStartNode) {
+      this.pendingStartNode = null
       try {
         this.audioSourceNode.stop()
       }

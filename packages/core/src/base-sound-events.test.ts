@@ -100,6 +100,48 @@ describe('event System', () => {
     })
   })
 
+  describe('native completion', () => {
+    it('keeps a slow buffer playing past its nominal duration and emits end when Web Audio finishes', async () => {
+      vi.useFakeTimers()
+      const buffer = audioContext.createBuffer(1, 44100, 44100)
+      const sound = new Sound(audioContext, buffer, {
+        setTimeout: window.setTimeout.bind(window),
+        clearTimeout: window.clearTimeout.bind(window),
+      })
+      const end = vi.fn()
+      sound.on('end', end)
+
+      try {
+        await sound.play()
+        sound.audioSourceNode.playbackRate.value = 0.5
+        vi.advanceTimersByTime(1000)
+        expect(sound.isPlaying).toBe(true)
+        sound.audioSourceNode.onended?.(new Event('ended'))
+        expect(end).toHaveBeenCalledOnce()
+        expect(sound.isPlaying).toBe(false)
+      }
+      finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('finishes a scheduled sound even if the browser has not run its start-state timer', async () => {
+      const buffer = audioContext.createBuffer(1, 441, 44100)
+      const callbacks: Array<() => void> = []
+      const sound = new Sound(audioContext, buffer, {
+        setTimeout: fn => callbacks.push(fn),
+      })
+      const end = vi.fn()
+      sound.on('end', end)
+
+      await sound.playAt(audioContext.currentTime + 1)
+      sound.audioSourceNode.onended?.(new Event('ended'))
+      callbacks.forEach(fn => fn())
+      expect(end).toHaveBeenCalledOnce()
+      expect(sound.isPlaying).toBe(false)
+    })
+  })
+
   describe('event payloads', () => {
     it('play event includes time and source', async () => {
       const handler = vi.fn()

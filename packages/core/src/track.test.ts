@@ -346,6 +346,15 @@ describe('track', () => {
   })
 
   describe('stop', () => {
+    it('stop cancels a track scheduled to start in the future', async () => {
+      const track = createTrack(audioContext)
+      await track.playAt(audioContext.currentTime + 5)
+      const stop = vi.spyOn(track.audioSourceNode, 'stop')
+      await track.stop()
+      expect(stop).toHaveBeenCalledOnce()
+      expect(track.isPlaying).toBe(false)
+    })
+
     it('stop() resets startOffset to 0', async () => {
       const track = createTrack(audioContext, 10)
       track.startOffset = 5

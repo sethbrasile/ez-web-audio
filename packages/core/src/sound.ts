@@ -67,8 +67,7 @@ export class Sound<TMap extends BaseSoundEventMap & { [K in keyof TMap]: CustomE
   }
 
   /**
-   * Returns whether this sound is set to loop. Used by BaseSound.playAt() to
-   * skip the duration timeout when looping is enabled.
+   * Returns whether this sound is set to loop.
    * @protected
    */
   protected override get _isLooping(): boolean {

@@ -100,54 +100,16 @@ export class Track extends Sound<TrackEventMap> {
   }
 
   /**
-   * Hook called after playback starts.
-   * Sets up the onended handler for natural completion detection and starts position tracking.
-   * Fixes H-2: emits 'end' event on natural completion instead of swallowing it.
+   * Start position tracking when scheduled playback becomes audible.
    * @protected
    */
   protected override _onPlaybackStarted(): void {
-    // Bind the node locally: source nodes are single-use, so a node replaced
-    // by a later play()/seek may still fire ended afterwards — it must clean
-    // up only itself, never the current source node.
-    const sourceNode = this.audioSourceNode
-    sourceNode.onended = () => {
-      // Cleanup: disconnect nodes to free memory
-      try {
-        sourceNode.disconnect()
-        sourceNode.onended = null
-      }
-      catch {
-        // Already disconnected
-      }
-
-      // Stale node (superseded by a later play()) — ignore its ended event.
-      if (sourceNode !== this.audioSourceNode) {
-        return
-      }
-
-      // Only handle natural completion — stop() sets _isPlaying=false BEFORE the node stops,
-      // so if _isPlaying is still true here, this is a natural end (not a user-initiated stop).
-      if (this._isPlaying) {
-        this._isPlaying = false
-        this.emit('end', {
-          time: this.audioContext.currentTime,
-          source: this,
-          duration: this.durationRaw,
-        })
-        // Reset position tracking state without re-emitting stop event
-        this._resetPosition()
-      }
-    }
-    this.later(this.trackPlayPosition.bind(this))
+    const delay = (this.startedPlayingAt - this.audioContext.currentTime) * 1000
+    this.later(this.trackPlayPosition.bind(this), Math.max(1, delay))
   }
 
-  /**
-   * Reset playback position to start and cancel position tracking.
-   * Called on natural completion to clean up state without triggering stop events.
-   * Extracted from onended handler for clarity (review finding M8).
-   * @internal
-   */
-  private _resetPosition(): void {
+  /** Reset the playhead before listeners react to a completed track. */
+  protected override _onPlaybackEnded(): void {
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId)
       this.rafId = null
@@ -270,8 +232,7 @@ export class Track extends Sound<TrackEventMap> {
     this._isPaused = false
     this.startOffset = 0
 
-    if (this._isPlaying) {
-      this.audioSourceNode.onended = function () {}
+    if (this._isPlaying || this.pendingStartNode) {
       await super.stop()
     }
   }
