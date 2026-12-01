@@ -5,7 +5,7 @@ description: Control synthesizer frequency and gain in real-time with an interac
 
 # XY Pad
 
-Control frequency and gain in real-time with a visual XY pad. This demonstrates smooth parameter modulation without audible clicks — a key feature for expressive musical interfaces.
+Control frequency and gain in real-time with a visual XY pad. Drag slowly to slide between pitches, or move vertically to change the level of a held note.
 
 ## Try It: XY Pad
 
@@ -31,46 +31,7 @@ The frequency scale is logarithmic, meaning equal horizontal distances represent
 
 ## How It Works
 
-The XY pad uses the `update()` API to change oscillator parameters smoothly while playing. This is crucial for click-free parameter modulation.
-
-### Real-Time Parameter Updates
-
-```typescript
-import { createOscillator } from 'ez-web-audio'
-
-// Create oscillator
-const synth = await createOscillator({
-  frequency: 440,
-  type: 'sine'
-})
-synth.play()
-
-// Update parameters while playing (no clicks!)
-synth.update('frequency').to(880).as('ratio') // Change to 880 Hz
-synth.update('gain').to(0.5).as('ratio') // Change to 50% volume
-```
-
-### Why update() Instead of Recreating?
-
-You might be tempted to stop and recreate the oscillator when parameters change:
-
-```typescript
-// BAD: Creates audible clicks
-function changeFrequency(newFreq: number) {
-  oscillator.stop()
-  oscillator = await createOscillator({ frequency: newFreq })
-  oscillator.play()
-}
-```
-
-This creates an audible click every time you change the frequency. The `update()` method changes parameters smoothly using Web Audio's built-in scheduling:
-
-```typescript
-// GOOD: Smooth parameter changes
-function changeFrequency(newFreq: number) {
-  oscillator.update('frequency').to(newFreq).as('ratio')
-}
-```
+The pad keeps one oscillator playing for the duration of a gesture. To smooth changes, it ramps the oscillator's frequency and gain to each new value over 30 milliseconds. This allows the pitch or level to move even when pointer events arrive several milliseconds apart.
 
 ### Logarithmic Frequency Mapping
 
@@ -91,58 +52,74 @@ This is why piano keys are evenly spaced even though the frequencies double each
 
 ## Building Your Own XY Controller
 
-Here's a simplified version of the XY pad logic:
+Give the pad a visible size and set its CSS to `touch-action: none` so touch drags stay on the instrument. Pass the element to this function. It returns the cleanup function to call when you remove the pad.
+
+<!-- typecheck -->
 
 ```typescript
+import type { Oscillator } from 'ez-web-audio'
 import { createOscillator } from 'ez-web-audio'
 
-let oscillator: any = null
-let isPlaying = false
+export function attachPad(pad: HTMLElement) {
+  const listeners = new AbortController()
+  const options = { signal: listeners.signal }
+  let held: PointerEvent | null = null
+  let voice: Oscillator | null = null
+  let hz = 440
+  let gain = 0
 
-async function handleMouseDown(e: MouseEvent) {
-  const rect = canvas.getBoundingClientRect()
-  const x = e.clientX - rect.left
-  const y = e.clientY - rect.top
-
-  // Calculate frequency (logarithmic)
-  const xRatio = x / canvas.width
-  const frequency = 100 * 20 ** xRatio // 100-2000 Hz
-
-  // Calculate gain (inverted - top is high, bottom is low)
-  const gain = 1 - (y / canvas.height)
-
-  // Create and play oscillator
-  oscillator = await createOscillator({
-    frequency,
-    type: 'sine'
-  })
-  oscillator.changeGainTo(gain)
-  oscillator.play()
-  isPlaying = true
-}
-
-function handleMouseMove(e: MouseEvent) {
-  if (!isPlaying)
-    return
-
-  const rect = canvas.getBoundingClientRect()
-  const x = e.clientX - rect.left
-  const y = e.clientY - rect.top
-
-  // Update parameters in real-time
-  const frequency = 100 * 20 ** (x / canvas.width)
-  const gain = 1 - (y / canvas.height)
-
-  oscillator.update('frequency').to(frequency).as('ratio')
-  oscillator.update('gain').to(gain).as('ratio')
-}
-
-function handleMouseUp() {
-  if (oscillator) {
-    oscillator.stop()
-    oscillator = null
+  function move(event: PointerEvent) {
+    const rect = pad.getBoundingClientRect()
+    const clamp = (value: number) => Math.max(0, Math.min(1, value))
+    hz = 100 * 20 ** clamp((event.clientX - rect.left) / rect.width)
+    gain = 0.3 * (1 - clamp((event.clientY - rect.top) / rect.height))
+    if (voice) {
+      const now = voice.audioContext.currentTime
+      voice.audioSourceNode.frequency.setTargetAtTime(hz, now, 0.01)
+      voice.getGainNode().gain.setTargetAtTime(gain, now, 0.01)
+    }
   }
-  isPlaying = false
+
+  function release() {
+    held = null
+    if (voice) {
+      const ending = voice
+      voice = null
+      ending.once('end', () => ending.dispose())
+      void ending.stop()
+    }
+  }
+
+  pad.addEventListener('pointerdown', async (press) => {
+    if (held)
+      return
+    held = press
+    pad.setPointerCapture(press.pointerId)
+    move(press)
+    const synth = await createOscillator({ type: 'sine', frequency: hz })
+    // The user may release or start a different note during the first load.
+    if (held !== press) {
+      synth.dispose()
+      return
+    }
+    synth.changeGainTo(gain)
+    synth.update('frequency').to(hz).as('ratio')
+    voice = synth
+    await synth.play()
+  }, options)
+  pad.addEventListener('pointermove', (event) => {
+    if (event.pointerId === held?.pointerId)
+      move(event)
+  }, options)
+  pad.addEventListener('lostpointercapture', (event) => {
+    if (event.pointerId === held?.pointerId)
+      release()
+  }, options)
+
+  return () => {
+    listeners.abort()
+    release()
+  }
 }
 ```
 

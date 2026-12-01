@@ -55,7 +55,7 @@ if ([createSound, useVueSound, useReactSound].some(value => typeof value !== 'fu
       if (!file.endsWith('.md'))
         continue
       const markdown = await readFile(join(pageDir, file), 'utf8')
-      for (const match of markdown.matchAll(/^<!-- typecheck -->\n(?:\n)?```(?:typescript|ts)\n([\s\S]*?)^```/gm)) {
+      for (const match of markdown.matchAll(/^<!-- typecheck -->\n\n?```(?:typescript|ts)\n([\s\S]*?)^```/gm)) {
         const line = markdown.slice(0, match.index).split('\n').length
         const filename = `${dir || 'home'}-${file}-${line}.mts`
         await writeFile(join(consumer, filename), match[1])
