@@ -189,18 +189,18 @@ async function togglePlay() {
     return
 
   if (playing.value) {
-    tracks.value.forEach(t => t.beatTrack.stop())
+    tracks.value.forEach(t => t.beatTrack?.stop())
     playing.value = false
   }
   else {
-    tracks.value.forEach(t => t.beatTrack.playActiveBeats(bpm.value, 1 / 16))
+    tracks.value.forEach(t => t.beatTrack?.playActiveBeats(bpm.value, 1 / 16))
     playing.value = true
   }
 }
 
 watch(bpm, (val) => {
   if (playing.value && initialized) {
-    tracks.value.forEach(t => t.beatTrack.setTempo(val))
+    tracks.value.forEach(t => t.beatTrack?.setTempo(val))
   }
 })
 </script>

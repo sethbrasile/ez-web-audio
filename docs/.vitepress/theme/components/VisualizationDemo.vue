@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useAnalyzer, useCleanup, useOscillator } from '@ez-web-audio/vue'
+import { useAnalyzer, useOscillator } from '@ez-web-audio/vue'
 import { onMounted, onUnmounted, ref } from 'vue'
 import DemoFrame from './kit/DemoFrame.vue'
 import ParameterSlider from './kit/ParameterSlider.vue'
@@ -24,10 +24,10 @@ const frequencyCanvas = ref<HTMLCanvasElement | null>(null)
 const waveformCanvas = ref<HTMLCanvasElement | null>(null)
 
 // Audio instances
-const cleanup = useCleanup()
 const { instance: oscillator, load: loadOsc, reset: resetOsc } = useOscillator()
 const { instance: analyzer, load: loadAnalyzer, reset: resetAnalyzer } = useAnalyzer()
 let animationFrameId: number | null = null
+let unmounted = false
 
 onMounted(() => {
   setupCanvases()
@@ -82,6 +82,8 @@ async function togglePlayback() {
     }
   }
   catch (e) {
+    if (unmounted)
+      return
     error.value = e instanceof Error ? e.message : 'Failed to control playback'
     console.error('Playback error:', e)
   }
@@ -92,20 +94,27 @@ async function startVisualization() {
 
   try {
     // Create oscillator
-    const osc = cleanup.register(await loadOsc({
+    const osc = await loadOsc({
       frequency: frequency.value,
       type: waveType.value,
-    }))
+    })
+    if (unmounted)
+      return
     osc.changeGainTo(0.3)
 
     // Create analyzer
-    const an = cleanup.register(await loadAnalyzer({ fftSize: fftSize.value }))
+    const an = await loadAnalyzer({ fftSize: fftSize.value })
+
+    if (unmounted)
+      return
 
     // Connect oscillator to analyzer
     osc.setAnalyzer(an)
 
     // Start oscillator
-    osc.play()
+    await osc.play()
+    if (unmounted)
+      return
 
     // Start visualization loop
     isPlaying.value = true
@@ -117,16 +126,14 @@ async function startVisualization() {
 }
 
 function stopVisualization() {
-  if (oscillator.value) {
-    oscillator.value.stop()
-    resetOsc()
-  }
+  resetOsc()
 
   if (animationFrameId !== null) {
     cancelAnimationFrame(animationFrameId)
     animationFrameId = null
   }
 
+  analyzer.value?.input.disconnect()
   resetAnalyzer()
   isPlaying.value = false
 
@@ -302,6 +309,7 @@ function formatFrequency(v: number): string {
 }
 
 onUnmounted(() => {
+  unmounted = true
   stopVisualization()
   window.removeEventListener('resize', setupCanvases)
 })

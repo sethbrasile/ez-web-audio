@@ -13,7 +13,8 @@
 // lane colors) was adopted to match the other two drum-machine demos; the
 // grid markup and event wiring are untouched.
 import type { BeatTrack } from 'ez-web-audio'
-import { onUnmounted, ref, watch } from 'vue'
+import type { Raw } from 'vue'
+import { markRaw, onUnmounted, ref, watch } from 'vue'
 import DemoFrame from './kit/DemoFrame.vue'
 import ParameterSlider from './kit/ParameterSlider.vue'
 import PlayButton from './kit/PlayButton.vue'
@@ -36,7 +37,7 @@ interface TrackState {
   name: string
   samples: string[]
   color: string
-  beatTrack: BeatTrack | null
+  beatTrack: Raw<BeatTrack> | null
   activeStates: boolean[]
   muted: boolean
   solo: boolean
@@ -87,7 +88,7 @@ async function init() {
       // Transfer pattern from our reactive state to real beats
       track.activeStates.forEach((active, i) => { bt.beats[i].active = active })
 
-      track.beatTrack = bt
+      track.beatTrack = markRaw(bt)
     }
 
     // Set up event-based playhead sync (the core demo)

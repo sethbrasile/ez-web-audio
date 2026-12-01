@@ -45,7 +45,8 @@ const manifest = {
 const manifestJson = JSON.stringify(manifest, null, 2)
 
 const { loading, error, ensureLoaded } = useEnsureLoaded(async () => {
-  cleanup.register(await loadSprite('/ez-web-audio/audio/sfx-sprite.mp3', manifest))
+  const loadedSprite = await loadSprite('/ez-web-audio/audio/sfx-sprite.mp3', manifest)
+  cleanup.register({ dispose: () => loadedSprite.dispose() })
   cleanup.register(await loadFull('/ez-web-audio/audio/sfx-sprite.mp3'))
 }, 'Failed to load audio sprite')
 

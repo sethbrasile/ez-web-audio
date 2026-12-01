@@ -45,10 +45,10 @@ async function playNote(note: string) {
   }
 
   try {
-    // Font.play() expects note identifier string (e.g., 'C4', 'Db4')
-    // PianoKeyboard emits note names using flat notation (Db, Eb, Gb, Ab, Bb)
-    // which matches the library's frequencyMap structure
-    font.value?.play(note)
+    const sample = font.value?.getNote(note)
+    if (!sample)
+      throw new Error(`The piano soundfont has no sample for ${note}.`)
+    await sample.play()
   }
   catch (e) {
     activeNotes.value.delete(note)
@@ -81,7 +81,7 @@ onUnmounted(() => {
 
       <PianoKeyboard
         :active-keys="activeNotes"
-        :disabled="loading"
+        :aria-busy="loading"
         @note-on="playNote"
         @note-off="stopNote"
       />
