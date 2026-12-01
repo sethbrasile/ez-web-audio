@@ -36,10 +36,11 @@ export function createFactoryHook<T, A extends unknown[]>(
         setLoading(true)
         setError(null)
       }
-      const request: Promise<T> = factory(...args)
+      // Invoke during the gesture, and normalize a synchronous factory throw.
+      const request: Promise<T> = new Promise<T>(resolve => resolve(factory(...args)))
         .then((c) => {
           if (pending.current !== request) {
-            if (c != null)
+            if (c != null && c !== created.current)
               disposeResource(c as Disposable, 'reset')
             throw new DOMException('Load was reset', 'AbortError')
           }

@@ -178,6 +178,46 @@ describe('createFactoryHook', () => {
     expect(result.current.error).toBeNull()
   })
 
+  it('exposes a synchronous factory failure and allows retry', async () => {
+    const factory = vi.fn<() => Promise<string>>()
+      .mockImplementationOnce(() => {
+        throw new Error('bad options')
+      })
+      .mockResolvedValueOnce('ok')
+    const useFactory = createFactoryHook(factory)
+    const { result } = renderHook(() => useFactory())
+
+    await act(async () => {
+      await expect(result.current.load()).rejects.toThrow('bad options')
+    })
+    expect(result.current.loading).toBe(false)
+    expect(result.current.error?.message).toBe('bad options')
+    await act(async () => {
+      await result.current.load()
+    })
+    expect(result.current.instance).toBe('ok')
+  })
+
+  it('keeps a shared instance returned by the replacement factory', async () => {
+    const shared = { dispose: vi.fn() }
+    let resolveOld!: (value: typeof shared) => void
+    const factory = vi.fn()
+      .mockImplementationOnce(() => new Promise<typeof shared>((resolve) => { resolveOld = resolve }))
+      .mockResolvedValueOnce(shared)
+    const useFactory = createFactoryHook(factory)
+    const { result } = renderHook(() => useFactory())
+    let old!: Promise<unknown>
+    await act(async () => {
+      old = result.current.load()
+      result.current.reset()
+      await result.current.load()
+      resolveOld(shared)
+      await expect(old).rejects.toMatchObject({ name: 'AbortError' })
+    })
+    expect(result.current.instance).toBe(shared)
+    expect(shared.dispose).not.toHaveBeenCalled()
+  })
+
   it('ignores a late failure while the replacement load is pending', async () => {
     let rejectOld!: (reason: Error) => void
     let resolveNext!: (value: string) => void
