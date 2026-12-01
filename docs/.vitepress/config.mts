@@ -1,6 +1,7 @@
 import type { HeadConfig } from 'vitepress'
 import { defineConfig } from 'vitepress'
 import llmstxt from 'vitepress-plugin-llms'
+import { version } from '../../packages/core/package.json'
 
 // Import TypeDoc-generated sidebar (will exist after typedoc runs)
 // Using dynamic import to avoid TS errors if file doesn't exist yet
@@ -62,7 +63,7 @@ export default defineConfig({
         'name': 'Seth Brasile',
         'url': 'https://github.com/sethbrasile',
       },
-      'version': '1.0.0',
+      'version': version,
       'dateCreated': '2026-01-31',
     })],
   ],
@@ -133,6 +134,7 @@ export default defineConfig({
         },
       ],
       '/examples/': [
+        { text: 'Showcase', items: [{ text: 'Groovebox', link: '/examples/groovebox' }] },
         {
           text: 'Examples',
           items: [
