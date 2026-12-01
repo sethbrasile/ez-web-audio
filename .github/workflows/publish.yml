@@ -57,6 +57,8 @@ jobs:
 
       - name: Run E2E tests
         run: pnpm test:e2e
+        env:
+          DOCS_PREVIEW: '1'
 
       - name: Publish all packages
         run: pnpm -r publish --access public --no-git-checks

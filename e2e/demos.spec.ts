@@ -4,7 +4,7 @@ import { DEMO_PAGES } from './demo-pages'
 /**
  * E2E tests for interactive demo components.
  * These tests verify that demo pages load without JavaScript errors.
- * They do NOT test audio playback (not possible in headless browser).
+ * Audio signal and release are measured separately in loudness.spec.ts.
  *
  * Primary goal: Ensure all demo pages render without uncaught exceptions.
  */

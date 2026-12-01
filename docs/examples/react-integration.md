@@ -3,6 +3,10 @@ title: React Integration - @ez-web-audio/react Hooks
 description: "Integrate ez-web-audio into React with the official @ez-web-audio/react hooks package: the uniform factory-hook shape shared with Vue, useCleanup, useAudioContext, full working examples, SSR/Next.js notes, and the BeatTrack polling pattern that replaces Vue's reactive() wrapping."
 ---
 
+<script setup>
+import { withBase } from 'vitepress'
+</script>
+
 # React Integration
 
 [`@ez-web-audio/react`](https://www.npmjs.com/package/@ez-web-audio/react) is the official React bindings package for `ez-web-audio` — a set of hooks, not a bespoke `useRef`/`useEffect` pattern you write yourself. It ships one hook per `createX` factory in the core library, plus two lifecycle helpers (`useCleanup`, `useAudioContext`), all sharing a single uniform shape.
@@ -46,7 +50,7 @@ Plus two lifecycle hooks that aren't factories:
 
 ## Cleanup and First-Interaction Init
 
-Audio instances (`Sound`, `Oscillator`, `PolySynth`, ...) are mutable class instances wrapping live Web Audio nodes — not serializable render data. The factory hooks already hold them correctly (via internal `useState`, so `instance` updates trigger a re-render when `load()` resolves); you never need a second `useRef` or `useState` just to hold the same instance. Where a plain `useRef` **is** the right tool is for imperative handles you manage yourself — a `Map<string, VoiceHandle>` for concurrent polysynth notes, for example (see `MiniKeyboard` below).
+Audio instances (`Sound`, `Oscillator`, `PolySynth`, ...) are mutable class instances wrapping live Web Audio nodes — not serializable render data. The factory hooks already hold them correctly (via internal `useState`, so `instance` updates trigger a re-render when `load()` resolves); you never need a second `useRef` or `useState` just to hold the same instance. Where a plain `useRef` **is** the right tool is for imperative handles you manage yourself — a map of held pointers and their voices, for example (see `MiniKeyboard` below).
 
 `useCleanup()` gives you a `register()` function. Anything you register gets `.stop()` and `.dispose()` called automatically in a `useEffect` cleanup when the component unmounts:
 
@@ -170,63 +174,9 @@ function OscillatorToggle() {
 
 ### Mini keyboard — `usePolySynth` and `VoiceHandle`
 
-`PolySynth` has no `noteOn`/`noteOff` pair. Instead `synth.play(...)` returns a `VoiceHandle` per note, and `handle.stop()` releases exactly that voice. A `Map<string, VoiceHandle>` in a `useRef` — not `useState` — tracks which handle belongs to which held key, so pointer-up releases the right voice:
+`synth.play(...)` returns a `VoiceHandle` for each note. Record the pointer press before loading the synth. If the player releases the key while audio is loading, discard that press so the note stays silent. Once a note starts, releasing the key calls `stop()` on its voice.
 
-```tsx
-import type { PolySynth, VoiceHandle } from 'ez-web-audio'
-
-function MiniKeyboard() {
-  const { instance, loading, error, load } = usePolySynth()
-  const cleanup = useCleanup()
-  const handles = useRef(new Map<string, VoiceHandle>())
-
-  async function ensureSynth(): Promise<PolySynth> {
-    if (instance)
-      return instance
-    const synth = await load({
-      type: 'triangle',
-      envelope: { attack: 0.01, decay: 0.2, sustain: 0.5, release: 0.3 },
-    })
-    cleanup.register(synth)
-    return synth
-  }
-
-  async function noteOn(note: string, frequency: number) {
-    const synth = await ensureSynth()
-    handles.current.set(note, synth.play({ frequency }))
-  }
-
-  function noteOff(note: string) {
-    const handle = handles.current.get(note)
-    if (handle) {
-      void handle.stop()
-      handles.current.delete(note)
-    }
-  }
-
-  return (
-    <section>
-      <div className="keyboard">
-        {KEYS.map(({ note, frequency }) => (
-          <button
-            key={note}
-            type="button"
-            disabled={loading}
-            onPointerDown={() => noteOn(note, frequency)}
-            onPointerUp={() => noteOff(note)}
-            onPointerLeave={() => noteOff(note)}
-          >
-            {note}
-          </button>
-        ))}
-      </div>
-      {error && <p className="error">{error.message}</p>}
-    </section>
-  )
-}
-```
-
-`onPointerDown`/`onPointerUp` (not `onClick`) so holding the key sustains the note, and `onPointerLeave` releases it even if the pointer drags off the button while held.
+<<< ../../examples/react-basic/src/App.tsx#mini-keyboard
 
 ## SSR and Next.js
 
@@ -306,37 +256,19 @@ function useBeatTrackPlayhead(beatTrack: BeatTrack | null) {
 
 Either pattern works — polling is simpler when you also need continuous values (e.g. driving a CSS transform every frame); the event is cheaper when you only care about discrete beat boundaries. Both ride the same `audioContextAwareTimeout` scheduling as the Vue `reactive()` path, so timing precision is identical across all three approaches — only the plumbing that gets state into your UI differs.
 
-## Try It: StackBlitz
+## Play the React example
 
 <llm-exclude>
 
 <iframe
-  src="https://stackblitz.com/github/sethbrasile/ez-web-audio/tree/main/examples/react-basic?file=src/App.tsx&embed=1"
-  style="width: 100%; height: 500px; border: 0; border-radius: 4px; overflow: hidden;"
-  title="ez-web-audio React example on StackBlitz"
-  sandbox="allow-forms allow-modals allow-popups allow-presentation allow-same-origin allow-scripts allow-downloads"
+  :src="withBase('/demos/react-basic/index.html')"
+  style="width: 100%; height: 500px; border: 0;"
+  title="Play a sound, oscillator, or three-key synth with React"
 ></iframe>
 
 </llm-exclude>
 
-<!--
-  This embed reads examples/react-basic from the main branch on GitHub and
-  installs published ^0.2.0 versions of `ez-web-audio` and `@ez-web-audio/react`
-  from npm. As of this writing neither is true yet: ez-web-audio is published
-  only through 0.1.0, @ez-web-audio/react isn't on npm at all, and this repo's
-  local main is ~66 commits ahead of origin/main. The embed will start working
-  once the example merges into origin's main branch and both packages publish
-  at 0.2.0. Until then it will show StackBlitz's "not found" state — the plain
-  link below is the reliable fallback.
--->
-
-<llm-only>
-
-Live StackBlitz embed of the full `examples/react-basic` app (three sections: `useSound`, `useOscillator`, `usePolySynth`). Not renderable in this context — use the link below.
-
-</llm-only>
-
-Prefer opening it directly? [github.com/sethbrasile/ez-web-audio/tree/main/examples/react-basic](https://github.com/sethbrasile/ez-web-audio/tree/main/examples/react-basic)
+[View the React example source on GitHub](https://github.com/sethbrasile/ez-web-audio/tree/main/examples/react-basic)
 
 ## See Also
 

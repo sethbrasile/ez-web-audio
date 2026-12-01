@@ -31,5 +31,16 @@ jobs:
       - name: Test
         run: pnpm test
 
-      - name: Build library
-        run: pnpm build:lib
+      - name: Install packed packages and build the standalone React example
+        run: pnpm test:packages
+
+      - name: Build docs and example apps
+        run: pnpm docs:build
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Test the production docs
+        run: pnpm test:e2e
+        env:
+          DOCS_PREVIEW: '1'

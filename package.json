@@ -46,19 +46,22 @@
     "node": ">=18"
   },
   "scripts": {
-    "dev": "pnpm build:lib && vitepress dev docs",
+    "dev": "pnpm build:lib && pnpm build:react-example && vitepress dev docs",
     "build": "pnpm build:lib && pnpm docs:build",
     "build:lib": "pnpm -r build",
-    "docs:dev": "typedoc && vitepress dev docs",
-    "docs:build": "typedoc && vitepress build docs && node scripts/patch-llms-size.mjs",
+    "docs:dev": "typedoc && pnpm build:react-example && vitepress dev docs",
+    "docs:build": "typedoc && pnpm build:react-example && vitepress build docs && node scripts/patch-llms-size.mjs",
     "docs:preview": "vitepress preview docs",
     "preview": "vitepress preview docs",
     "typecheck": "pnpm build:lib && pnpm -r typecheck",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "test": "pnpm -r --parallel test --run",
+    "test": "pnpm -r --parallel test --run && pnpm test:docs --run",
+    "test:docs": "vitest --config vitest.config.ts",
     "test:watch": "pnpm --filter ez-web-audio test",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:react-example": "node scripts/build-react-example.mjs",
+    "test:packages": "node scripts/test-packages.mjs"
   },
   "dependencies": {
     "@ez-web-audio/vue": "workspace:*",
@@ -66,9 +69,13 @@
   },
   "devDependencies": {
     "@antfu/eslint-config": "^7.4.3",
+    "@ez-web-audio/react": "workspace:*",
     "@nx-js/observer-util": "^4.2.2",
     "@playwright/test": "^1.58.2",
     "eslint": "10.0.0",
+    "happy-dom": "^20.6.1",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
     "typedoc": "^0.28.16",
     "typedoc-plugin-markdown": "^4.9.0",
     "typedoc-vitepress-theme": "^1.1.2",
@@ -76,6 +83,8 @@
     "vite": "^7.3.1",
     "vite-tsconfig-paths": "^6.1.1",
     "vitepress": "^1.6.4",
-    "vitepress-plugin-llms": "^1.11.0"
+    "vitepress-plugin-llms": "^1.11.0",
+    "vitest": "^4.0.18",
+    "vue": "^3.4.0"
   }
 }
