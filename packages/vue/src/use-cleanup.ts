@@ -19,7 +19,7 @@ export function stopAndDispose(resource: Disposable | null, during: string): voi
 }
 
 export function useCleanup(): { register: <T extends Disposable>(d: T) => T, disposeAll: () => void } {
-  const disposables = new Set<Disposable>()
+  let disposables = new Set<Disposable>()
   const disposedOnUnmount = new WeakSet<Disposable>()
   let unmounted = false
 
@@ -41,10 +41,10 @@ export function useCleanup(): { register: <T extends Disposable>(d: T) => T, dis
   }
 
   function disposeAll(): void {
-    for (const d of disposables) {
-      disposables.delete(d)
+    const batch = disposables
+    disposables = new Set()
+    for (const d of batch)
       dispose(d)
-    }
   }
 
   if (getCurrentInstance()) {

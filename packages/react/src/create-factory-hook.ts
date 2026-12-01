@@ -10,6 +10,15 @@ export interface UseFactoryReturn<T, A extends unknown[]> {
   reset: () => void
 }
 
+function releaseDiscarded<T>(discarded: Set<T>, current: T | null): void {
+  const batch = [...discarded]
+  discarded.clear()
+  for (const resource of batch) {
+    if (resource != null && resource !== current)
+      disposeResource(resource as Disposable, 'reset')
+  }
+}
+
 export function createFactoryHook<T, A extends unknown[]>(
   factory: (...args: A) => Promise<T>,
 ) {
@@ -19,6 +28,7 @@ export function createFactoryHook<T, A extends unknown[]>(
     const [error, setError] = useState<Error | null>(null)
     const pending = useRef<Promise<T> | null>(null)
     const created = useRef<T | null>(null)
+    const discarded = useRef(new Set<T>())
     const mounted = useRef(true)
     useEffect(() => {
       mounted.current = true
@@ -40,8 +50,11 @@ export function createFactoryHook<T, A extends unknown[]>(
       const request: Promise<T> = new Promise<T>(resolve => resolve(factory(...args)))
         .then((c) => {
           if (pending.current !== request) {
-            if (c != null && c !== created.current)
-              disposeResource(c as Disposable, 'reset')
+            // An overlapping replacement can resolve to the same object.
+            // Its identity is known only after the current load settles.
+            discarded.current.add(c)
+            if (!pending.current)
+              releaseDiscarded(discarded.current, created.current)
             throw new DOMException('Load was reset', 'AbortError')
           }
           created.current = c
@@ -58,6 +71,7 @@ export function createFactoryHook<T, A extends unknown[]>(
         .finally(() => {
           if (pending.current === request) {
             pending.current = null
+            releaseDiscarded(discarded.current, created.current)
             if (mounted.current)
               setLoading(false)
           }
@@ -69,6 +83,7 @@ export function createFactoryHook<T, A extends unknown[]>(
     const reset = useCallback((): void => {
       const outgoing = created.current
       pending.current = null
+      releaseDiscarded(discarded.current, outgoing)
       created.current = null
       if (mounted.current) {
         setInstance(null)

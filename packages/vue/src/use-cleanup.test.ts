@@ -78,6 +78,18 @@ describe('useCleanup', () => {
     expect(resource.dispose).toHaveBeenCalledTimes(1)
   })
 
+  it('retains a re-registration for the next manual cleanup', () => {
+    const { result, unmount } = mount(useCleanup)
+    const resource = { dispose: vi.fn() }
+    resource.dispose.mockImplementationOnce(() => result.register(resource))
+    result.register(resource)
+    result.disposeAll()
+    expect(resource.dispose).toHaveBeenCalledOnce()
+    result.disposeAll()
+    expect(resource.dispose).toHaveBeenCalledTimes(2)
+    unmount()
+  })
+
   it('accepts new registrations after a manual disposeAll()', () => {
     const { result, unmount } = mount(useCleanup)
     const resource = { dispose: vi.fn() }

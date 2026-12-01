@@ -218,6 +218,28 @@ describe('createFactoryHook', () => {
     expect(shared.dispose).not.toHaveBeenCalled()
   })
 
+  it('protects a shared result when the reset load finishes before its replacement', async () => {
+    const shared = { dispose: vi.fn() }
+    const completions: ((value: typeof shared) => void)[] = []
+    const useFactory = createFactoryHook(() => new Promise<typeof shared>((resolve) => {
+      completions.push(resolve)
+    }))
+    const { result } = renderHook(useFactory)
+    await act(async () => {
+      const first = result.current.load()
+      result.current.reset()
+      const next = result.current.load()
+      completions[0](shared)
+      await expect(first).rejects.toMatchObject({ name: 'AbortError' })
+      completions[1](shared)
+      await next
+    })
+    expect(result.current.instance).toBe(shared)
+    expect(shared.dispose).not.toHaveBeenCalled()
+    act(() => result.current.reset())
+    expect(shared.dispose).toHaveBeenCalledOnce()
+  })
+
   it('ignores a late failure while the replacement load is pending', async () => {
     let rejectOld!: (reason: Error) => void
     let resolveNext!: (value: string) => void

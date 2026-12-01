@@ -135,6 +135,26 @@ describe('createFactoryComposable', () => {
     expect(result.instance.value).toEqual({ id: 'b' })
   })
 
+  it('retains a shared result when an abandoned load finishes before its replacement', async () => {
+    const shared = { dispose: vi.fn() }
+    const completions: ((value: typeof shared) => void)[] = []
+    const useFactory = createFactoryComposable(() => new Promise<typeof shared>((resolve) => {
+      completions.push(resolve)
+    }))
+    const { result } = mount(useFactory)
+    const first = result.load()
+    result.reset()
+    const next = result.load()
+    completions[0](shared)
+    await expect(first).rejects.toMatchObject({ name: 'AbortError' })
+    completions[1](shared)
+    await next
+    expect(result.instance.value).toBe(shared)
+    expect(shared.dispose).not.toHaveBeenCalled()
+    result.reset()
+    expect(shared.dispose).toHaveBeenCalledOnce()
+  })
+
   it('disposes an abandoned result without replacing a newer instance', async () => {
     const obsolete = { stop: vi.fn(), dispose: vi.fn() }
     const current = { stop: vi.fn(), dispose: vi.fn() }

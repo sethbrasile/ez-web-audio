@@ -20,6 +20,16 @@ export function createFactoryComposable<T, A extends unknown[]>(
     const loading = ref(false)
     const error = ref<Error | null>(null)
     let pending: Promise<T> | null = null
+    const discarded = new Set<T>()
+
+    function releaseDiscarded(): void {
+      const batch = [...discarded]
+      discarded.clear()
+      for (const resource of batch) {
+        if (resource != null && resource !== instance.value)
+          stopAndDispose(resource as Disposable, 'reset()')
+      }
+    }
 
     function load(...args: A): Promise<T> {
       if (instance.value !== null)
@@ -31,8 +41,11 @@ export function createFactoryComposable<T, A extends unknown[]>(
       const request: Promise<T> = new Promise<T>(resolve => resolve(factory(...args)))
         .then((created) => {
           if (pending !== request) {
-            if (created !== instance.value)
-              stopAndDispose(created as Disposable, 'reset()')
+            // An overlapping replacement can resolve to the same object.
+            // Its identity is known only after the current load settles.
+            discarded.add(created)
+            if (!pending)
+              releaseDiscarded()
             throw new DOMException('The load was reset.', 'AbortError')
           }
           instance.value = created
@@ -46,6 +59,7 @@ export function createFactoryComposable<T, A extends unknown[]>(
         .finally(() => {
           if (pending === request) {
             pending = null
+            releaseDiscarded()
             loading.value = false
           }
         })
@@ -58,6 +72,7 @@ export function createFactoryComposable<T, A extends unknown[]>(
     function reset(): void {
       const outgoing = instance.value
       pending = null
+      releaseDiscarded()
       instance.value = null
       error.value = null
       loading.value = false
