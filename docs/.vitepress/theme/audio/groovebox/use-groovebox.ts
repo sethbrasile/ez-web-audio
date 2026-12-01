@@ -1,7 +1,7 @@
 import type { Ref } from 'vue'
 import type { DrumLane, GrooveboxState, LaneId } from './state'
 import { useCleanup, useSequence, useSound, useTransport, useWhiteNoise } from '@ez-web-audio/vue'
-import { createDelay, createFilterEffect, createReverb, getAudioContext } from 'ez-web-audio'
+import { createDelay, createFilterEffect, createReverb, getAudioContext, Oscillator, Sound } from 'ez-web-audio'
 import { withBase } from 'vitepress'
 import { ref, watch } from 'vue'
 import { getDemoMasterBus } from '../demo-master-bus'
@@ -28,10 +28,11 @@ interface Mixer {
 const laneLevels: Record<LaneId, number> = {
   kick: 0.47,
   snare: 0.33,
-  hihat: 0.20,
-  clap: 0.28,
-  bass: 0.23,
-  lead: 0.11,
+  // The four mono instruments pass through a center-panned stereo output.
+  hihat: 0.20 * Math.SQRT2,
+  clap: 0.28 * Math.SQRT2,
+  bass: 0.23 * Math.SQRT2,
+  lead: 0.11 * Math.SQRT2,
 }
 
 // A mixer belongs to one run. Stopping discards its delay and reverb tails,
@@ -60,60 +61,49 @@ function createMixer(ctx: AudioContext, buffers: DrumBuffers): Mixer {
   const clapFilter = createFilterEffect(ctx, 'bandpass', { frequency: 1700, q: 0.85 })
   bassFilter.output.connect(lanes.bass)
   clapFilter.output.connect(lanes.clap)
-  const voices = new Set<AudioScheduledSourceNode>()
+  const voices = new Set<Sound | Oscillator>()
 
-  // Every hit gets its own single-use Web Audio source. Its private envelope
-  // is anchored to the Sequence timestamp, including the lookahead interval.
-  function route(source: AudioScheduledSourceNode, target: AudioNode, envelope?: GainNode): void {
-    if (envelope) {
-      source.connect(envelope)
-      envelope.connect(target)
+  function playVoice(voice: Sound | Oscillator, target: AudioNode, at: number, duration?: number): void {
+    voice.setDestination(target)
+    voices.add(voice)
+    function release(): void {
+      voices.delete(voice)
+      voice.dispose()
     }
-    else {
-      source.connect(target)
+    voice.once('end', release)
+    if (duration !== undefined) {
+      // The envelope already supplies the release. Give the single-use source
+      // an exact end without replacing its automation with a second fade.
+      voice.once('play', () => voice.audioSourceNode.stop(at + duration))
     }
-    voices.add(source)
-    source.onended = () => {
-      voices.delete(source)
-      source.disconnect()
-      envelope?.disconnect()
-      source.onended = null
-    }
+    void voice.playAt(at).catch((error: unknown) => {
+      release()
+      console.error('Groovebox voice could not start', error)
+    })
   }
 
   function drum(lane: DrumLane, at: number): void {
-    const source = ctx.createBufferSource()
-    source.buffer = buffers[lane]
+    const voice = new Sound(ctx, buffers[lane])
     if (lane === 'clap') {
-      const envelope = ctx.createGain()
-      const gain = envelope.gain
       // Three closely spaced attacks followed by a short noisy tail.
       for (const offset of [0, 0.013, 0.026]) {
-        gain.setValueAtTime(0, at + offset)
-        gain.linearRampToValueAtTime(1, at + offset + 0.002)
-        gain.exponentialRampToValueAtTime(0.01, at + offset + (offset === 0.026 ? 0.105 : 0.011))
+        voice.onPlaySet('gain').to(0).at(offset)
+        voice.onPlaySet('gain').to(1).endingAt(offset + 0.002, 'linear')
+        voice.onPlaySet('gain').to(0.01).endingAt(offset + (offset === 0.026 ? 0.105 : 0.011))
       }
-      route(source, clapFilter.input, envelope)
-      source.start(at, 0, 0.14)
+      playVoice(voice, clapFilter.input, at, 0.14)
     }
     else {
-      route(source, lanes[lane])
-      source.start(at)
+      playVoice(voice, lanes[lane], at)
     }
   }
 
   function note(lane: 'bass' | 'lead', hz: number, wave: OscillatorType, at: number, length: number): void {
-    const source = ctx.createOscillator()
-    source.type = wave
-    source.frequency.value = hz
-    const envelope = ctx.createGain()
-    envelope.gain.setValueAtTime(0, at)
-    envelope.gain.linearRampToValueAtTime(1, at + 0.006)
-    envelope.gain.exponentialRampToValueAtTime(0.001, at + length)
-    envelope.gain.linearRampToValueAtTime(0, at + length + 0.004)
-    route(source, lane === 'bass' ? bassFilter.input : lanes.lead, envelope)
-    source.start(at)
-    source.stop(at + length + 0.005)
+    const voice = new Oscillator(ctx, { frequency: hz, type: wave })
+    voice.onPlayRamp('gain', 'linear').from(0).to(1).in(0.006)
+    voice.onPlaySet('gain').to(0.001).endingAt(length)
+    voice.onPlaySet('gain').to(0).endingAt(length + 0.004, 'linear')
+    playVoice(voice, lane === 'bass' ? bassFilter.input : lanes.lead, at, length + 0.005)
   }
 
   function apply(s: GrooveboxState): void {
@@ -150,10 +140,11 @@ function createMixer(ctx: AudioContext, buffers: DrumBuffers): Mixer {
     const end = ctx.currentTime + 0.008
     output.gain.setValueAtTime(1, ctx.currentTime)
     output.gain.linearRampToValueAtTime(0, end)
-    for (const source of voices)
-      source.stop(end)
     // Allow the final gain ramp to render before disconnecting its output.
     window.setTimeout(() => {
+      for (const voice of voices)
+        voice.dispose()
+      voices.clear()
       for (const node of [...Object.values(lanes), mix, delaySend, reverbSend, output])
         node.disconnect()
       for (const effect of [delay, reverb, bassFilter, clapFilter])

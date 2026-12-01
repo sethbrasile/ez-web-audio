@@ -17,6 +17,12 @@ Checked the homepage and `/examples/groovebox` against the Phase 76 plans and th
 
 During the check, the full editor originally clipped its second bar on desktop. Removing the right outline for this route and reducing the grid's desktop minimum exposed both bars. Production hydration also exposed a pre-existing mismatch in the shared documentation footer. The generated size of the full documentation download now remains visible after a fresh load and after following the homepage link into the editor.
 
+## Additional desktop engines
+
+Firefox 146.0.1 played House on the first click, advanced to step 21 and measured 0.362 on the master meter. Stop returned the playhead to its idle position and the meter to zero. The initial headless run lacked a usable audio output. In that run a plain Web Audio oscillator also stayed suspended at audio time zero. Giving the browser process the desktop audio socket allowed both the control tone and the instrument to play.
+
+WebKitGTK 2.52.6 ran the same production page in an ephemeral browser context on a virtual X11 display. A trusted Play click advanced through all 32 steps in five seconds with a measured peak of 0.434. A trusted Stop click returned the playhead to idle and the meter stayed at zero in the final 0.9-second sample. Safari on iOS remains a separate listening and device check.
+
 ## Screenshots
 
 | Viewport | Full editor | Homepage player |
