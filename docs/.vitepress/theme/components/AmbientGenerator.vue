@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { FilterEffect, LFO, VoiceHandle } from 'ez-web-audio'
-import { useCleanup, usePolySynth, useWhiteNoise } from '@ez-web-audio/vue'
+import { usePolySynth, useWhiteNoise } from '@ez-web-audio/vue'
 import { createFilterEffect, createLFO, createReverb } from 'ez-web-audio'
 import { onUnmounted, ref } from 'vue'
+import { getDemoMasterBus } from '../audio/demo-master-bus'
 import DemoFrame from './kit/DemoFrame.vue'
 import ParameterSlider from './kit/ParameterSlider.vue'
 import PlayButton from './kit/PlayButton.vue'
@@ -59,7 +60,6 @@ const SWELL_SEC = 1.2
 const TOGGLE_FADE_SEC = 0.12
 
 // Sound instances
-const cleanup = useCleanup()
 const { instance: padSynth, load: loadPadSynth, reset: resetPadSynth } = usePolySynth()
 const { instance: shimmerSynth, load: loadShimmerSynth, reset: resetShimmerSynth } = usePolySynth()
 const { instance: textureNoise, load: loadTexture, reset: resetTexture } = useWhiteNoise()
@@ -67,23 +67,35 @@ let textureFilter: FilterEffect | null = null
 let padFilter: FilterEffect | null = null
 let padVoiceHandles: VoiceHandle[] = []
 let shimmerVoiceHandles: VoiceHandle[] = []
-let lfos: LFO[] = []
+const lfos: LFO[] = []
+let shimmerLevel: GainNode | null = null
+let unmounted = false
 let stopFadeTimeout: ReturnType<typeof setTimeout> | null = null
 
 // Smoothly ramp a layer's gain (no instant jump = no click). Used for the
 // initial swell, toggles, and the master-volume slider.
-function fadeGainTo(inst: { getGainNode: () => GainNode } | null, target: number, seconds = TOGGLE_FADE_SEC): void {
-  if (!inst)
+function fadeGainTo(node: GainNode | null | undefined, target: number, seconds = TOGGLE_FADE_SEC): void {
+  if (!node)
     return
-  const gain = inst.getGainNode().gain
-  const now = inst.getGainNode().context.currentTime
+  const { gain } = node
+  const now = node.context.currentTime
+  const current = gain.value
   gain.cancelScheduledValues(now)
-  gain.setValueAtTime(gain.value, now)
+  gain.setValueAtTime(current, now)
   gain.linearRampToValueAtTime(target, now + seconds)
+}
+
+function setLayerLevels(seconds: number): void {
+  const mv = masterVolume.value
+  fadeGainTo(padSynth.value?.getGainNode(), droneEnabled.value ? PAD_GAIN * mv : 0, seconds)
+  fadeGainTo(textureNoise.value?.getGainNode(), textureEnabled.value ? TEXTURE_GAIN * mv : 0, seconds)
+  fadeGainTo(shimmerLevel, shimmerEnabled.value ? SHIMMER_GAIN * mv : 0, seconds)
 }
 
 async function togglePlayback() {
   try {
+    if (loading.value)
+      return
     error.value = ''
 
     if (isPlaying.value) {
@@ -94,6 +106,9 @@ async function togglePlayback() {
     }
   }
   catch (e) {
+    releaseGraph()
+    if (unmounted)
+      return
     error.value = e instanceof Error ? e.message : 'Failed to control playback'
     console.error('Playback error:', e)
   }
@@ -103,57 +118,68 @@ async function startAll() {
   loading.value = true
 
   try {
-    if (stopFadeTimeout) {
+    if (stopFadeTimeout !== null) {
       clearTimeout(stopFadeTimeout)
       stopFadeTimeout = null
+      isPlaying.value = true
+      updateDroneFrequency()
+      updateShimmerFrequency()
+      if (textureFilter)
+        textureFilter.frequency = textureFilterCutoff.value
+      setLayerLevels(SWELL_SEC)
+      return
     }
-    const mv = masterVolume.value
+    const [pad, texture, shimmer] = await Promise.all([
+      loadPadSynth({ maxVoices: 8, type: 'triangle' }),
+      loadTexture(),
+      loadShimmerSynth({ maxVoices: 4, type: 'sine' }),
+    ])
+    if (unmounted)
+      return
 
-    // ── Pad — detuned chord stack -> lowpass -> long reverb ────────────────
-    // Voice ADSR is avoided on purpose: the envelope attack ramps to absolute
-    // 1.0 regardless of voice gain (phase-75 library friction), so the swell
-    // is a master-gain ramp instead.
-    const pad = cleanup.register(await loadPadSynth({ maxVoices: 8, type: 'triangle' }))
     padFilter = createFilterEffect('lowpass', { frequency: 900, q: 0.6 })
     pad.addEffect(padFilter)
-    pad.addEffect(createReverb({ decay: 5, preDelay: 0.03, wet: 0.45 }))
+    pad.addEffect(createReverb({ decay: 5, preDelay: 0.03, mix: 0.45 }))
     pad.changeGainTo(0)
     padVoiceHandles = PAD_VOICES.map(v =>
       pad.play({ frequency: droneFrequency.value * v.ratio, gain: v.gain }),
     )
 
     // ── Texture — white noise through a breathing lowpass ──────────────────
-    const texture = cleanup.register(await loadTexture())
     textureFilter = createFilterEffect('lowpass', {
       frequency: textureFilterCutoff.value,
       q: 1.0,
     })
     texture.addEffect(textureFilter)
     texture.changeGainTo(0)
-    void texture.play()
+    await texture.play()
+    if (unmounted)
+      return
 
     // ── Shimmer — quiet detuned high sines, heavy reverb, slow tremolo ─────
-    const shimmer = cleanup.register(await loadShimmerSynth({ maxVoices: 4, type: 'sine' }))
-    shimmer.addEffect(createReverb({ decay: 6, preDelay: 0.02, wet: 0.6 }))
-    shimmer.changeGainTo(0)
+    shimmer.addEffect(createReverb({ decay: 6, preDelay: 0.02, mix: 0.6 }))
+    // Keep the layer fader downstream of tremolo so mute reaches silence.
+    shimmerLevel = shimmer.audioContext.createGain()
+    shimmerLevel.gain.value = 0
+    shimmerLevel.connect(getDemoMasterBus(shimmer.audioContext).input)
+    shimmer.setDestination(shimmerLevel)
+    shimmer.changeGainTo(0.7)
     shimmerVoiceHandles = SHIMMER_VOICES.map(v =>
       shimmer.play({ frequency: shimmerFrequency.value * v.ratio, gain: v.gain }),
     )
 
     // ── Slow modulation — different sub-0.2Hz rates so movement never loops ─
     const padFilterLFO = createLFO({ frequency: 0.05, depth: 0.35, type: 'sine' })
-    padFilterLFO.connect(padFilter, 'frequency').start()
+    lfos.push(padFilterLFO)
+    padFilterLFO.connect(padFilter, 'frequency', { depthUnit: 'ratio' }).start()
     const textureLFO = createLFO({ frequency: 0.08, depth: 0.4, type: 'sine' })
-    textureLFO.connect(textureFilter, 'frequency').start()
+    lfos.push(textureLFO)
+    textureLFO.connect(textureFilter, 'frequency', { depthUnit: 'ratio' }).start()
     const shimmerTremolo = createLFO({ frequency: 0.13, depth: 0.35, type: 'sine' })
+    lfos.push(shimmerTremolo)
     shimmerTremolo.connect(shimmer, 'gain').start()
-    lfos = [padFilterLFO, textureLFO, shimmerTremolo]
 
-    // All three layers swell in together over the same time
-    fadeGainTo(pad, droneEnabled.value ? PAD_GAIN * mv : 0, SWELL_SEC)
-    fadeGainTo(texture, textureEnabled.value ? TEXTURE_GAIN * mv : 0, SWELL_SEC)
-    fadeGainTo(shimmer, shimmerEnabled.value ? SHIMMER_GAIN * mv : 0, SWELL_SEC)
-
+    setLayerLevels(SWELL_SEC)
     isPlaying.value = true
   }
   finally {
@@ -161,74 +187,53 @@ async function startAll() {
   }
 }
 
-function stopAll() {
-  try {
-    // Fade everything out briefly, then tear down — an instant stopAll()
-    // would cut the reverb tails with a click
-    fadeGainTo(padSynth.value, 0, TOGGLE_FADE_SEC)
-    fadeGainTo(textureNoise.value, 0, TOGGLE_FADE_SEC)
-    fadeGainTo(shimmerSynth.value, 0, TOGGLE_FADE_SEC)
-
-    const pad = padSynth.value
-    const texture = textureNoise.value
-    const shimmer = shimmerSynth.value
-
-    stopFadeTimeout = setTimeout(() => {
-      stopFadeTimeout = null
-      for (const lfo of lfos) {
-        lfo.dispose()
-      }
-      lfos = []
-      pad?.stopAll()
-      pad?.dispose()
-      void texture?.stop()
-      shimmer?.stopAll()
-      shimmer?.dispose()
-    }, TOGGLE_FADE_SEC * 1000 + 80)
-
-    padVoiceHandles = []
-    shimmerVoiceHandles = []
-    textureFilter = null
-    padFilter = null
-    resetPadSynth()
-    resetTexture()
-    resetShimmerSynth()
+function releaseGraph(): void {
+  if (stopFadeTimeout !== null) {
+    clearTimeout(stopFadeTimeout)
+    stopFadeTimeout = null
   }
-  catch (e) {
-    console.error('Error stopping sounds:', e)
-  }
+  for (const lfo of lfos.splice(0))
+    lfo.dispose()
+  resetPadSynth()
+  resetTexture()
+  resetShimmerSynth()
+  shimmerLevel?.disconnect()
+  shimmerLevel = null
+  padVoiceHandles = []
+  shimmerVoiceHandles = []
+  textureFilter = null
+  padFilter = null
+}
 
+function stopAll(): void {
+  fadeGainTo(padSynth.value?.getGainNode(), 0)
+  fadeGainTo(textureNoise.value?.getGainNode(), 0)
+  fadeGainTo(shimmerLevel, 0)
+  stopFadeTimeout = setTimeout(releaseGraph, TOGGLE_FADE_SEC * 1000 + 30)
   isPlaying.value = false
 }
 
-function updateMasterVolume() {
-  if (!isPlaying.value)
-    return
-
-  if (padSynth.value && droneEnabled.value)
-    fadeGainTo(padSynth.value, PAD_GAIN * masterVolume.value)
-  if (textureNoise.value && textureEnabled.value)
-    fadeGainTo(textureNoise.value, TEXTURE_GAIN * masterVolume.value)
-  if (shimmerSynth.value && shimmerEnabled.value)
-    fadeGainTo(shimmerSynth.value, SHIMMER_GAIN * masterVolume.value)
+function updateMasterVolume(): void {
+  if (isPlaying.value)
+    setLayerLevels(TOGGLE_FADE_SEC)
 }
 
 function toggleDrone() {
   if (!isPlaying.value)
     return
-  fadeGainTo(padSynth.value, droneEnabled.value ? PAD_GAIN * masterVolume.value : 0)
+  fadeGainTo(padSynth.value?.getGainNode(), droneEnabled.value ? PAD_GAIN * masterVolume.value : 0)
 }
 
 function toggleTexture() {
   if (!isPlaying.value)
     return
-  fadeGainTo(textureNoise.value, textureEnabled.value ? TEXTURE_GAIN * masterVolume.value : 0)
+  fadeGainTo(textureNoise.value?.getGainNode(), textureEnabled.value ? TEXTURE_GAIN * masterVolume.value : 0)
 }
 
 function toggleShimmer() {
   if (!isPlaying.value)
     return
-  fadeGainTo(shimmerSynth.value, shimmerEnabled.value ? SHIMMER_GAIN * masterVolume.value : 0)
+  fadeGainTo(shimmerLevel, shimmerEnabled.value ? SHIMMER_GAIN * masterVolume.value : 0)
 }
 
 function updateDroneFrequency() {
@@ -289,11 +294,8 @@ function formatHz(v: number): string {
 }
 
 onUnmounted(() => {
-  stopAll()
-  if (stopFadeTimeout) {
-    clearTimeout(stopFadeTimeout)
-    stopFadeTimeout = null
-  }
+  unmounted = true
+  releaseGraph()
 })
 </script>
 
