@@ -9,7 +9,7 @@ description: Build a drum machine with vanilla TypeScript and DOM events. Demons
 import DrumMachineVanilla from '../.vitepress/theme/components/DrumMachineVanilla.vue'
 </script>
 
-This page demonstrates the **event-based approach** to drum machine UI synchronization. BeatTrack emits `beat` events at play time using AudioContext-aware timing, and we update the DOM directly through event listeners. No reactive framework needed for the playhead.
+Listen to the kick as the highlight moves across the grid. Each `beat` event carries a step index, including on rests. The demo uses that index to highlight the same column across the kick, snare and hi-hat lanes.
 
 <llm-exclude>
 <DrumMachineVanilla />
@@ -21,173 +21,101 @@ Vanilla TypeScript drum machine using event-based DOM updates. Step sequencer gr
 
 </llm-only>
 
-## Key Code
+## Build a step row
 
-The event listener that drives the playhead:
+Give the drum machine an empty container. The TypeScript below creates its Play button and 16 editable steps. Save a copy of the [kick recording](/audio/drum-samples/kick1.wav) in your app’s public assets.
 
-```typescript
-const kick = await createBeatTrack([...urls], { numBeats: 16 })
-// No wrapWith needed — events handle sync
-
-kick.on('beat', (e) => {
-  const { beatIndex, active } = e.detail
-
-  // Clear previous playhead
-  document.querySelectorAll('.beat-cell.current').forEach(
-    el => el.classList.remove('current')
-  )
-
-  // Highlight current step
-  document.querySelectorAll(`.beat-cell[data-beat="${beatIndex}"]`).forEach(
-    el => el.classList.add('current')
-  )
-})
+```html
+<div id="kick"></div>
+<style>
+  #kick [aria-pressed="true"] { background: #22316f; color: white; }
+  #kick .current { outline: 2px solid orange; }
+</style>
 ```
 
-Key aspects:
-- **No reactive wrapper** — beats are plain objects
-- **Direct DOM manipulation** — querySelector + classList
-- **Event-driven timing** — visual updates triggered by audio events
-- **Scoped to component** — use a ref to scope queries and avoid global DOM pollution
-
-## How It Works Under the Hood
-
-The event-based pattern works in three coordinated phases:
-
-1. **Lookahead Scheduling (100ms ahead):** BeatTrack's internal scheduler runs every 25ms, checking which beats fall within the next 100ms window. For each upcoming beat, it schedules the audio playback on the Web Audio API thread using `audioContext.currentTime`.
-
-2. **Event Emission (at play time):** When a beat is scheduled, BeatTrack also schedules a beat event to fire at the exact moment the audio plays. This event fires using `audioContextAwareTimeout`, which polls `audioContext.currentTime` via `requestAnimationFrame` for frame-accurate timing.
-
-3. **DOM Updates (same frame):** The event handler receives the beat index and updates DOM classes directly. Since the event fires on the same RAF frame as the timing check, the visual update appears synchronized with the audio.
-
-This architecture separates concerns: Web Audio API handles precise audio timing, RAF handles frame-accurate visual timing, and events bridge the two.
-
-## AudioContext-Aware Timing
-
-Why doesn't this drift over time?
-
-**The Problem with Standard Timers:**
-- `setTimeout(fn, 1000)` uses the system clock (wall time)
-- System clocks can drift, skip, or jump (sleep/wake, NTP adjustments)
-- After 2 minutes of playback, audio and visuals can be 100ms+ out of sync
-
-**The AudioContext Solution:**
-- `audioContext.currentTime` is hardware-driven and monotonic
-- It never drifts, skips, or goes backward
-- It's the same clock driving audio playback
-
-**How audioContextAwareTimeout Works:**
+<!-- typecheck -->
 
 ```typescript
-// Simplified implementation
-function audioContextAwareTimeout(audioContext) {
-  let tasks = []
+import type { BeatTrack } from 'ez-web-audio'
+import { createBeatTrack } from 'ez-web-audio'
 
-  function scheduler() {
-    const now = audioContext.currentTime * 1000
+export function mountKick(root: HTMLElement, sampleUrl: string): () => void {
+  let track: BeatTrack | undefined
+  let removed = false
+  let playing = false
+  const pattern = Array.from({ length: 16 }, (_, index) => index % 4 === 0)
+  const play = document.createElement('button')
+  play.type = 'button'
+  play.textContent = 'Play'
+  const status = document.createElement('output')
+  root.append(play, status)
 
-    // Execute due tasks
-    tasks.forEach((task) => {
-      if (task.due <= now)
-        task.fn()
-    })
-
-    // Remove completed tasks
-    tasks = tasks.filter(task => task.due > now)
-
-    // Continue if tasks pending
-    if (tasks.length > 0) {
-      requestAnimationFrame(scheduler)
+  const cells = pattern.map((active, index) => {
+    const cell = document.createElement('button')
+    cell.type = 'button'
+    cell.textContent = String(index + 1)
+    cell.setAttribute('aria-pressed', String(active))
+    cell.onclick = () => {
+      pattern[index] = !pattern[index]
+      cell.setAttribute('aria-pressed', String(pattern[index]))
+      if (track)
+        track.beats[index].active = pattern[index]
     }
-  }
+    root.append(cell)
+    return cell
+  })
 
-  return {
-    setTimeout(fn, delayMillis) {
-      tasks.push({
-        due: now() + delayMillis,
-        fn
-      })
-      if (tasks.length === 1) {
-        requestAnimationFrame(scheduler)
+  play.onclick = async () => {
+    if (!track) {
+      play.disabled = true
+      status.textContent = ''
+      try {
+        const kick = await createBeatTrack([sampleUrl], { numBeats: cells.length })
+        if (removed) {
+          kick.dispose()
+          return
+        }
+        track = kick
+        track.setPattern(pattern)
+        track.on('beat', ({ detail }) => {
+          cells.forEach((cell, i) => cell.classList.toggle('current', i === detail.beatIndex))
+        })
+      }
+      catch (error) {
+        status.textContent = error instanceof Error ? error.message : 'Could not load kick'
+        return
+      }
+      finally {
+        play.disabled = false
       }
     }
+
+    if (playing) {
+      track.stop()
+      cells.forEach(cell => cell.classList.remove('current'))
+    }
+    else {
+      track.playActiveBeats(120, 1 / 16)
+    }
+    playing = !playing
+    play.textContent = playing ? 'Stop' : 'Play'
+  }
+
+  return () => {
+    removed = true
+    track?.dispose()
+    root.replaceChildren()
   }
 }
 ```
 
-The key insight: by checking `audioContext.currentTime` on every animation frame, visual updates are synchronized to the same clock that drives audio playback. The result: audio and visuals stay perfectly locked even over extended playback.
+Call `mountKick(document.getElementById('kick')!, '/audio/drum-samples/kick1.wav')` after the container exists. Keep the function it returns and call it when you remove the instrument. Disposing the track stops its scheduler, releases its samples and detaches its event listeners.
 
-## Mute & Solo
+## How the playhead follows the sound
 
-Mute and solo controls work by toggling beat `active` states:
+`playActiveBeats()` schedules hits ahead on the audio clock. BeatTrack dispatches the corresponding `beat` events when that clock reaches the scheduled time. The handler can paint the column directly from `event.detail.beatIndex`. The UI uses the index reported by the scheduler, so it does not need its own timer or step counter.
 
-```typescript
-function toggleMute(track) {
-  if (track.muted) {
-    // Save current pattern
-    track.savedStates = track.beats.map(b => b.active)
-
-    // Deactivate all beats
-    track.beats.forEach(b => b.active = false)
-  }
-  else {
-    // Restore saved pattern
-    track.savedStates.forEach((active, i) => {
-      track.beats[i].active = active
-    })
-  }
-}
-```
-
-Solo works similarly: when any track is soloed, all non-solo tracks are muted. When no tracks are soloed, all tracks restore their saved states.
-
-## Cleanup
-
-Event listeners must be cleaned up manually to prevent memory leaks:
-
-```typescript
-// Store reference for cleanup
-function beatHandler(e) {
-  const { beatIndex } = e.detail
-  // Update DOM...
-}
-
-kick.on('beat', beatHandler)
-
-// On teardown (component unmount, page navigation, etc.):
-kick.off('beat', beatHandler)
-kick.stop()
-```
-
-This is the tradeoff of the event-based approach: you manage the lifecycle explicitly. Reactive frameworks handle this automatically through their reactivity systems.
-
-## When to Use This Pattern
-
-**Best for:**
-- **React** — combine with refs or state + useEffect for visual updates
-- **Vanilla JavaScript / TypeScript** — no framework overhead
-- **Svelte, Angular, or any framework** — events are universal
-- **Explicit control** — you want precise control over timing and DOM updates
-- **No reactive proxies** — when reactive wrappers aren't available or add unwanted overhead
-
-**Use reactive pattern instead when:**
-- You're using Vue 3 with Composition API
-- You're using Solid.js or another fine-grained reactive framework
-- You want automatic cleanup and less boilerplate
-
-## Comparison with Reactive Pattern
-
-| Aspect | Reactive (Vue) | Event-Based (Vanilla) |
-|--------|----------------|----------------------|
-| Visual sync mechanism | `beat.currentTimeIsPlaying` auto-toggles | `track.on('beat', ...)` fires at play time |
-| DOM update | Vue template re-render | Direct class manipulation |
-| Setup | `wrapWith: reactive` | Event listener |
-| Cleanup | Automatic (Vue reactivity) | Manual `.off()` required |
-| Timing precision | Same (both use audioContextAwareTimeout) | Same (both use audioContextAwareTimeout) |
-| Boilerplate | Less (framework handles it) | More (manual event management) |
-| Best for | Vue, Solid.js | React, vanilla JS, any framework |
-
-Both patterns use the same underlying timing mechanism (`audioContextAwareTimeout` + `audioContext.currentTime`), so they have identical timing precision. The choice is about API style and framework compatibility.
+The three-lane demo listens to the kick track for its playhead. Each lane stores its own pattern, so clicking a snare cell changes the snare’s next pass without moving the highlight. To change tempo while the machine runs, call `setTempo(bpm)` on each standalone track.
 
 ## See Also
 

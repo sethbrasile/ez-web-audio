@@ -81,6 +81,8 @@ async function init() {
     for (const track of tracks.value) {
       const urls = track.samples.map(s => `/ez-web-audio/audio/drum-samples/${s}.wav`)
       const bt = await createBeatTrack(urls, opts)
+      // Leave headroom for kick, snare and hat transients landing together.
+      bt.gain = 0.7
 
       // Transfer pattern from our reactive state to real beats
       track.activeStates.forEach((active, i) => { bt.beats[i].active = active })
@@ -218,9 +220,7 @@ function toggleSolo(track: TrackState) {
 
 watch(bpm, (val) => {
   if (playing.value) {
-    // BeatTrack doesn't support mid-playback tempo changes, so restart
-    tracks.value.forEach(t => t.beatTrack?.stop())
-    tracks.value.forEach(t => t.beatTrack?.playActiveBeats(val, 1 / 16))
+    tracks.value.forEach(t => t.beatTrack?.setTempo(val))
   }
 })
 
