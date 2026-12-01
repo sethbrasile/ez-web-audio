@@ -42,7 +42,7 @@ grains.jitter = 0.3 // More scatter = less repetitive
 | `position` | 0-1 | 0 | Where in the buffer to sample grains |
 | `pitch` | semitones | 0 | Pitch shift (via playbackRate) |
 | `grainSize` | seconds (min 0.01) | 0.1 | Duration of each grain |
-| `overlap` | seconds | 0.05 | Time between grain starts |
+| `overlap` | seconds | 0.05 | Duration shared by adjacent grains |
 | `jitter` | 0-1 | 0 | Random position scatter |
 | `loop` | boolean | true | Loop when reaching buffer end |
 

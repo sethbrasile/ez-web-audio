@@ -50,6 +50,8 @@ The waveform visualization shows the actual audio signal over time. This is the 
 
 Here's how to set up audio visualization from scratch:
 
+<!-- typecheck -->
+
 ```typescript
 import { createAnalyzer, createOscillator, getAudioContext } from 'ez-web-audio'
 
@@ -146,6 +148,8 @@ drawWaveform()
 ## Using Analyzer with Different Sound Sources
 
 The analyzer works with any sound type:
+
+<!-- typecheck -->
 
 ```typescript
 import { createAnalyzer, createSound, getAudioContext } from 'ez-web-audio'

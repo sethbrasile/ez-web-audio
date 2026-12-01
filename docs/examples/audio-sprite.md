@@ -71,6 +71,8 @@ Howler tuples are `[offset_ms, duration_ms]` with an optional third boolean for 
 
 ## Basic Usage
 
+<!-- typecheck -->
+
 ```typescript
 import { createSprite } from 'ez-web-audio'
 
@@ -98,7 +100,11 @@ sprite.play('explosion', { gain: 0.7 })
 
 Set `loop: true` in the sprite definition to enable seamless looping:
 
+<!-- typecheck -->
+
 ```typescript
+import { createSprite } from 'ez-web-audio'
+
 const sprite = await createSprite('sounds.mp3', {
   spritemap: {
     engine: { start: 0.0, end: 2.0, loop: true },
@@ -135,5 +141,5 @@ When creating sprites manually, add ~200ms of silence between sounds to prevent 
 ## Next Steps
 
 - [Basic Playback](/examples/basic-playback) — Playing individual sounds
-- [Sampled Drum Kit](/examples/synth-drum-kit) — Using `createSampler()` for round-robin playback
+- [Sampled Drum Kit](/examples/sampled-drum-kit) — Using `createSampler()` for round-robin playback
 - [LayeredSound](/examples/layered-sound) — Play multiple sounds in perfect sync

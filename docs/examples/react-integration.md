@@ -9,21 +9,19 @@ import { withBase } from 'vitepress'
 
 # React Integration
 
-[`@ez-web-audio/react`](https://www.npmjs.com/package/@ez-web-audio/react) is the official React bindings package for `ez-web-audio` — a set of hooks, not a bespoke `useRef`/`useEffect` pattern you write yourself. It ships one hook per `createX` factory in the core library, plus two lifecycle helpers (`useCleanup`, `useAudioContext`), all sharing a single uniform shape.
-
-This page covers the real package: install, the hook shape, cleanup, three full working examples, an SSR/Next.js note, and the one place React and Vue meaningfully diverge — reflecting `BeatTrack` playback state in the UI.
+Play the [React example](#play-the-react-example) here or use its hooks in your own components. The first click can load a sample and play it. The same hooks handle oscillators, polyphonic synths and the transport clock.
 
 ## Install
 
-```bash
-npm i ez-web-audio @ez-web-audio/react
-```
+The example runs the upcoming 0.2.0 packages from this repository. Once the release is on npm, install the core and the React binding together in your React app.
 
-`ez-web-audio` is a peer dependency — install both.
+```bash
+npm install ez-web-audio @ez-web-audio/react
+```
 
 ## The Hook Shape
 
-Every factory hook returns the same four fields:
+Every factory hook returns five fields:
 
 ```typescript
 interface UseFactoryReturn<T, Args extends unknown[]> {
@@ -39,7 +37,7 @@ Nothing happens until you call `load(...)`. `instance` stays `null`, `loading` s
 
 This shape is **identical, field for field, to `@ez-web-audio/vue`'s composables**. If you already know one package, you know the other's data model; only the reactivity mechanism around it differs (see the BeatTrack section below).
 
-15 factory hooks ship, one per `createX` factory:
+The bindings include 15 factory hooks:
 
 `useAnalyzer`, `useBeatTrack`, `useFont`, `useGrainPlayer`, `useLayeredSound`, `useLFO`, `useOscillator`, `usePolySynth`, `useSampler`, `useSequence`, `useSound`, `useSprite`, `useTrack`, `useTransport`, `useWhiteNoise`.
 
@@ -50,36 +48,7 @@ Plus two lifecycle hooks that aren't factories:
 
 ## Cleanup and First-Interaction Init
 
-Audio instances (`Sound`, `Oscillator`, `PolySynth`, ...) are mutable class instances wrapping live Web Audio nodes — not serializable render data. The factory hooks already hold them correctly (via internal `useState`, so `instance` updates trigger a re-render when `load()` resolves); you never need a second `useRef` or `useState` just to hold the same instance. Where a plain `useRef` **is** the right tool is for imperative handles you manage yourself — a map of held pointers and their voices, for example (see `MiniKeyboard` below).
-
-`useCleanup()` gives you a `register()` function. Anything you register gets `.stop()` and `.dispose()` called automatically in a `useEffect` cleanup when the component unmounts:
-
-```tsx
-import { useCleanup, useSound } from '@ez-web-audio/react'
-
-function ClickButton() {
-  const { instance, loading, load } = useSound()
-  const cleanup = useCleanup()
-
-  async function handleClick() {
-    if (instance) {
-      instance.play()
-      return
-    }
-    const sound = await load('/audio/click.mp3')
-    cleanup.register(sound) // stopped + disposed automatically on unmount
-    sound.play()
-  }
-
-  return (
-    <button type="button" onClick={handleClick} disabled={loading}>
-      {loading ? 'Loading…' : 'Play'}
-    </button>
-  )
-}
-```
-
-No `AudioContext` exists until that first click. The library lazily creates it inside `load()`/`createSound()`, which satisfies the browser's user-gesture requirement for free — there's no separate "init" step required for the common case.
+A factory hook keeps the instrument in `instance` and re-renders when `load()` resolves. Register it with `useCleanup()` to stop and dispose it on unmount. Use `reset()` when changing the input to an already loaded hook. A load that finishes after a reset discards its result and rejects with `AbortError`.
 
 If you need to warm up the shared context ahead of a factory hook — for example, priming iOS's audio unlock before the user reaches the control that calls `load()` — call `useAudioContext().init()` from an event handler:
 
@@ -101,76 +70,19 @@ function UnlockButton() {
 
 ## Full Examples
 
-These match [`examples/react-basic/src/App.tsx`](https://github.com/sethbrasile/ez-web-audio/blob/main/examples/react-basic/src/App.tsx) exactly — a minimal Vite + React app that exercises three hooks with no "Load" button, per the library's demo conventions (audio initializes on the user's first interaction).
+The components below come from the standalone app embedded on this page. They use a local sample when built with the docs. [Complete source and imports](https://github.com/sethbrasile/ez-web-audio/blob/main/examples/react-basic/src/App.tsx)
 
-### One-shot playback — `useSound`
+### One-shot playback with `useSound`
 
-```tsx
-function ClickSound() {
-  const { instance, loading, error, load } = useSound()
-  const cleanup = useCleanup()
+`CLICK_URL` points to a short audio file. The first click requests it, and later clicks replay the decoded sample.
 
-  async function handleClick() {
-    if (instance) {
-      // Already loaded — just replay it.
-      instance.play()
-      return
-    }
-    const sound = await load('https://sethbrasile.github.io/ez-web-audio/audio/click.mp3')
-    cleanup.register(sound)
-    sound.play()
-  }
+<<< ../../examples/react-basic/src/App.tsx#click-sound
 
-  return (
-    <section>
-      <button type="button" onClick={handleClick} disabled={loading}>
-        {loading ? 'Loading…' : 'Play Click'}
-      </button>
-      {error && <p className="error">{error.message}</p>}
-    </section>
-  )
-}
-```
+### Play and stop with `useOscillator`
 
-### Play/stop toggle — `useOscillator`
+The toggle stores its button state in React. The oscillator plays A4 on the first press and releases the note on the next.
 
-```tsx
-function OscillatorToggle() {
-  const { instance, loading, error, load } = useOscillator()
-  const cleanup = useCleanup()
-  const [playing, setPlaying] = useState(false)
-
-  async function handleClick() {
-    let osc = instance
-    if (!osc) {
-      osc = await load({
-        frequency: 440, // A4
-        type: 'sawtooth',
-        envelope: { attack: 0.01, decay: 0.2, sustain: 0.5, release: 0.3 },
-      })
-      cleanup.register(osc)
-    }
-
-    if (playing) {
-      await osc.stop()
-      setPlaying(false)
-    }
-    else {
-      await osc.play()
-      setPlaying(true)
-    }
-  }
-
-  return (
-    <section>
-      <button type="button" onClick={handleClick} disabled={loading}>
-        {loading ? 'Loading…' : playing ? 'Stop' : 'Play A4 Sawtooth'}
-      </button>
-      {error && <p className="error">{error.message}</p>}
-    </section>
-  )
-}
-```
+<<< ../../examples/react-basic/src/App.tsx#oscillator-toggle
 
 ### Mini keyboard — `usePolySynth` and `VoiceHandle`
 
@@ -247,7 +159,9 @@ function useBeatTrackPlayhead(beatTrack: BeatTrack | null) {
     }
 
     beatTrack.on('beat', onBeat)
-    return () => beatTrack.off('beat', onBeat)
+    return () => {
+      beatTrack.off('beat', onBeat)
+    }
   }, [beatTrack])
 
   return currentBeat

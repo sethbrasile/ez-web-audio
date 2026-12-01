@@ -27,6 +27,8 @@ The `createGrainPlayer()` function reads tiny overlapping slices of audio (calle
 
 ### Key API
 
+<!-- typecheck -->
+
 ```typescript
 import { createGrainPlayer, createSound } from 'ez-web-audio'
 

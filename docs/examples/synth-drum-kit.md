@@ -27,6 +27,8 @@ Synthesized drum kit generating kick, snare, and hi-hat sounds purely from oscil
 
 The kick drum uses a **frequency sweep** technique. A triangle oscillator starts at 150 Hz and quickly drops to near 0 Hz, creating that characteristic "punch" sound.
 
+<!-- typecheck -->
+
 ```typescript
 import { createOscillator } from 'ez-web-audio'
 
@@ -38,13 +40,10 @@ const kick = await createOscillator({
 // Frequency sweep: 150Hz → 0.01Hz in 100ms
 kick.onPlayRamp('frequency').from(150).to(0.01).in(0.1)
 
-// Gain envelope: full volume → silence in 100ms
-kick.onPlayRamp('gain').from(1).to(0).in(0.1)
+// Fade to silence in 100ms
+kick.onPlayRamp('gain', 'linear').from(0.8).to(0).in(0.1)
 
-kick.changeGainTo(0.8)
-kick.play()
-
-setTimeout(() => kick.stop(), 200)
+kick.playFor(0.2)
 ```
 
 **Why triangle wave?** Triangle waves have fewer harmonics than square or sawtooth, giving the kick a cleaner, more focused low-end punch.
@@ -59,6 +58,8 @@ The snare is **two layers** playing simultaneously:
 2. **Snare crack** - White noise with highpass filter (1000 Hz cutoff)
 
 Both layers are combined with `createLayeredSound()` to ensure they start at exactly the same AudioContext timestamp.
+
+<!-- typecheck -->
 
 ```typescript
 import { createFilterEffect, createLayeredSound, createOscillator, createWhiteNoise } from 'ez-web-audio'
@@ -94,6 +95,8 @@ snare.playFor(0.1)
 ### Hi-Hat
 
 The hi-hat uses **multiple square oscillators** at harmonic ratios with highpass and bandpass filters. These create that characteristic metallic, shimmering sound.
+
+<!-- typecheck -->
 
 ```typescript
 import { createFilterEffect, createLayeredSound, createOscillator } from 'ez-web-audio'
@@ -146,37 +149,25 @@ hihat.playFor(0.1)
 
 A long, dramatic frequency sweep often used in electronic music:
 
+<!-- typecheck -->
+
 ```typescript
+import { createOscillator } from 'ez-web-audio'
+
 const bassDrop = await createOscillator({
   frequency: 100,
   type: 'sine'
 })
 
 // Linear frequency sweep (steady pitch drop) and exponential gain decay
-bassDrop.onPlayRamp('frequency', 'linear').from(100).to(0.01).in(10)
-bassDrop.onPlayRamp('gain').from(1).to(0.01).in(10)
-bassDrop.playFor(10)
+bassDrop.onPlayRamp('frequency', 'linear').from(100).to(0.01).in(4)
+bassDrop.onPlayRamp('gain').from(1).to(0.01).in(4)
+bassDrop.playFor(4)
 ```
 
 ## Try the Snare Breakdown
 
-Use the breakdown buttons above to hear the snare components separately. Each button plays a single layer in isolation:
-
-```typescript
-// Play just the tonal body
-const meat = await createSnareMeat() // Sine oscillator, 100→60 Hz sweep
-meat.playFor(0.1)
-
-// Play just the snare crack
-const crack = await createSnareCrack() // Filtered white noise
-crack.playFor(0.1)
-
-// Play both together — createLayeredSound ensures exact same start time
-const snare = await createLayeredSound([meat, crack])
-snare.playFor(0.1)
-```
-
-This demonstrates how layering different synthesis techniques creates realistic, complex sounds.
+Press **Meat Only** to hear the falling pitch of the drum body. Press **Crack Only** to hear the filtered noise. The **Full Snare** pad plays both layers together using the snare recipe above.
 
 ## Synthesis vs. Samples
 

@@ -36,6 +36,8 @@ In this demo, each drum pad cycles through 3 different recordings. Watch the sam
 
 The `createSampler()` function loads multiple audio files and automatically rotates through them on each `play()` call:
 
+<!-- typecheck -->
+
 ```typescript
 import { createSampler } from 'ez-web-audio'
 
@@ -45,10 +47,10 @@ const kick = await createSampler([
   '/audio/kick3.wav'
 ])
 
-kick.play() // Plays kick1
-kick.play() // Plays kick2
-kick.play() // Plays kick3
-kick.play() // Plays kick1 (wraps around)
+// Connect this handler to the kick pad. Each press plays the next variation.
+export function hitKick() {
+  kick.play()
+}
 ```
 
 Each call to `play()` automatically advances to the next sample in the array, creating natural variation without any manual tracking.

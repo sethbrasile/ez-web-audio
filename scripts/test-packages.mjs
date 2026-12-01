@@ -11,6 +11,7 @@ const consumer = join(work, 'consumer')
 const readManifest = async dir => JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'))
 
 try {
+  execFileSync('pnpm', ['build:lib'], { cwd: root, stdio: 'inherit' })
   // The example normally installs public versions. Substitute the candidate
   // archives only in this temporary copy, outside the pnpm workspace.
   await cp(join(root, 'examples/react-basic'), consumer, {
@@ -49,24 +50,32 @@ if ([createSound, useVueSound, useReactSound].some(value => typeof value !== 'fu
   const snippets = []
   // Each marked fence is a separate module, just as if a reader pasted it
   // into a fresh TypeScript file. Keep compiler errors traceable to the page.
+  async function addExamples(path, prefix) {
+    const markdown = await readFile(path, 'utf8')
+    for (const match of markdown.matchAll(/^<!-- typecheck -->\n\n?```(typescript|ts|tsx|vue)\n([\s\S]*?)^```/gm)) {
+      const [, lang, fence] = match
+      const line = markdown.slice(0, match.index).split('\n').length
+      const filename = `${prefix}-${line}.${lang === 'tsx' ? 'tsx' : 'mts'}`
+      // The Vue quick start uses <script setup> with no compiler macros.
+      const code = lang === 'vue' ? fence.match(/<script setup lang="ts">\n([\s\S]*?)<\/script>/)?.[1] : fence
+      assert(code, `Missing TypeScript in ${prefix} at line ${line}`)
+      await writeFile(join(consumer, filename), code)
+      snippets.push(filename)
+    }
+  }
   for (const dir of ['', 'examples', 'guide']) {
     const pageDir = join(root, 'docs', dir)
     for (const file of await readdir(pageDir)) {
-      if (!file.endsWith('.md'))
-        continue
-      const markdown = await readFile(join(pageDir, file), 'utf8')
-      for (const match of markdown.matchAll(/^<!-- typecheck -->\n\n?```(?:typescript|ts)\n([\s\S]*?)^```/gm)) {
-        const line = markdown.slice(0, match.index).split('\n').length
-        const filename = `${dir || 'home'}-${file}-${line}.mts`
-        await writeFile(join(consumer, filename), match[1])
-        snippets.push(filename)
-      }
+      if (file.endsWith('.md'))
+        await addExamples(join(pageDir, file), `${dir || 'home'}-${file}`)
     }
   }
+  for (const pkg of ['ez-web-audio', '@ez-web-audio/react', '@ez-web-audio/vue'])
+    await addExamples(join(installed, pkg, 'README.md'), pkg.replace('@', '').replace('/', '-'))
   assert(snippets.length > 0, 'No documentation examples selected for typechecking')
   console.log(`Checking ${snippets.length} documentation examples against the tarballs`)
   run('node', ['imports.mjs'])
-  run('npm', ['exec', '--', 'tsc', '--noEmit', '--strict', '--module', 'NodeNext', '--target', 'ES2022', 'imports.mts', ...snippets])
+  run('npm', ['exec', '--', 'tsc', '--noEmit', '--strict', '--jsx', 'react-jsx', '--module', 'NodeNext', '--target', 'ES2022', 'imports.mts', ...snippets])
   run('npm', ['run', 'build'])
 }
 finally {

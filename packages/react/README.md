@@ -2,34 +2,36 @@
 
 React hooks for [ez-web-audio](https://sethbrasile.github.io/ez-web-audio) — reactive wrappers around the core library.
 
-Every core factory gets a hook with a uniform shape — `{ instance, loading, error, load }` — plus `useCleanup()` for automatic disposal on unmount and `useAudioContext()` for init state. Nothing touches an `AudioContext` until you call `load()`/`init()` from a user gesture, so components are SSR-safe by construction.
+The hooks return `instance`, `loading`, `error`, `load`, and `reset`. Call `load()` from a click or key press to create the audio graph. Rendering a component on the server does not initialize audio.
 
-```
-npm install @ez-web-audio/react
+The bindings target the 0.2.0 core. Until the packages are published, you can run the [standalone React example](https://sethbrasile.github.io/ez-web-audio/examples/react-integration).
+
+```sh
+npm install ez-web-audio @ez-web-audio/react
 ```
 
 ## Usage
 
+This button plays a half-second A4 on the first click. Later clicks reuse the oscillator.
+
+<!-- typecheck -->
+
 ```tsx
 import { useCleanup, useOscillator } from '@ez-web-audio/react'
 
-function ToneButton() {
-  const { instance: osc, loading, error, load } = useOscillator()
+export function ToneButton() {
+  const { loading, error, load } = useOscillator()
   const { register } = useCleanup()
 
-  // First user interaction initializes audio — no separate "load" button.
-  async function toggle(): Promise<void> {
-    if (!osc) {
-      register(await load({ frequency: 220, type: 'sawtooth' }))
-      return
-    }
-    osc.isPlaying ? osc.stop() : osc.play()
+  async function playTone() {
+    const tone = await load({ frequency: 440, type: 'sine', gain: 0.2 })
+    register(tone).playFor(0.5)
   }
 
   return (
     <>
-      <button disabled={loading} onClick={toggle}>
-        {loading ? 'Starting…' : osc?.isPlaying ? 'Stop' : 'Play'}
+      <button type="button" disabled={loading} onClick={() => playTone().catch(() => {})}>
+        {loading ? 'Starting…' : 'Play A4'}
       </button>
       {error && <p role="alert">{error.message}</p>}
     </>
@@ -37,7 +39,7 @@ function ToneButton() {
 }
 ```
 
-`useCleanup().register(obj)` returns its argument and guarantees `stop()` then `dispose()` when the component unmounts — even if another registered object throws during cleanup. `register` and `disposeAll` are stable (`useCallback`-wrapped) across re-renders, so they're safe to use in effect dependency arrays.
+`load()` stores a factory failure in `error` and rejects its promise. The button displays that error below the control. `register()` gives the hook ownership of cleanup on unmount. Use `reset()` to discard the current instance and load another. If an earlier load completes after reset, its promise rejects with `AbortError`.
 
 ## Hooks
 
@@ -78,6 +80,8 @@ useEffect(() => {
     return
   const handleBeat = () => setTick(t => t + 1) // force a re-render on each beat
   beatTrack.on('beat', handleBeat)
-  return () => beatTrack.off('beat', handleBeat)
+  return () => {
+    beatTrack.off('beat', handleBeat)
+  }
 }, [beatTrack])
 ```

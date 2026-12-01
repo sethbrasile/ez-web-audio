@@ -31,6 +31,8 @@ Interactive LFO modulation demo with three tabs: Tremolo (gain modulation), Vibr
 
 ### Code Example
 
+<!-- typecheck -->
+
 ```typescript
 import { createLFO, createOscillator } from 'ez-web-audio'
 
@@ -43,12 +45,14 @@ const lfo = createLFO({ frequency: 5, depth: 0.3, type: 'sine' })
 lfo.connect(oscillator, 'gain')
 
 lfo.start()
-oscillator.play()
+await oscillator.play()
 
-// When done, stop in reverse order — LFO first, then source
-lfo.stop()
-lfo.disconnect()
-oscillator.stop()
+// Call from the Stop button.
+export async function stopTremolo() {
+  lfo.dispose()
+  await oscillator.stop()
+  oscillator.dispose()
+}
 ```
 
 ### Cleanup

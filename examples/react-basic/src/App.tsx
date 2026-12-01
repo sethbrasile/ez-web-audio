@@ -22,19 +22,21 @@ const KEYS: { note: string, frequency: number }[] = [
  * until the button is pressed — that first click is also what satisfies the
  * browser's "audio needs a user gesture" requirement.
  */
+// #region click-sound
 function ClickSound(): ReactElement {
   const { instance, loading, error, load } = useSound()
   const cleanup = useCleanup()
+  const [playbackError, setPlaybackError] = useState('')
 
   async function handleClick(): Promise<void> {
-    if (instance) {
-      // Already loaded — just replay it.
-      instance.play()
-      return
+    try {
+      setPlaybackError('')
+      const sound = instance ?? cleanup.register(await load(CLICK_URL))
+      await sound.play()
     }
-    const sound = await load(CLICK_URL)
-    cleanup.register(sound) // stopped/disposed automatically on unmount
-    sound.play()
+    catch (err) {
+      setPlaybackError(err instanceof Error ? err.message : 'Could not play the sample.')
+    }
   }
 
   return (
@@ -43,10 +45,12 @@ function ClickSound(): ReactElement {
       <button type="button" onClick={handleClick} disabled={loading}>
         {loading ? 'Loading…' : 'Play Click'}
       </button>
-      {error && <p className="error">{error.message}</p>}
+      {(error || playbackError) && <p role="alert">{error?.message ?? playbackError}</p>}
     </section>
   )
 }
+
+// #endregion click-sound
 
 /**
  * Section 2 — `useOscillator` play/stop toggle.
@@ -54,29 +58,31 @@ function ClickSound(): ReactElement {
  * A sawtooth at A4 (440Hz) with a short ADSR envelope, matching the idiomatic
  * envelope shape used throughout the docs (see /examples/synthesis).
  */
+// #region oscillator-toggle
 function OscillatorToggle(): ReactElement {
   const { instance, loading, error, load } = useOscillator()
   const cleanup = useCleanup()
   const [playing, setPlaying] = useState(false)
 
+  const [playbackError, setPlaybackError] = useState('')
+
   async function handleClick(): Promise<void> {
-    let osc = instance
-    if (!osc) {
-      osc = await load({
-        frequency: 440, // A4
+    try {
+      setPlaybackError('')
+      const osc = instance ?? cleanup.register(await load({
+        frequency: 440,
         type: 'sawtooth',
         envelope: { attack: 0.01, decay: 0.2, sustain: 0.5, release: 0.3 },
-      })
-      cleanup.register(osc)
-    }
+      }))
 
-    if (playing) {
-      await osc.stop()
-      setPlaying(false)
+      if (playing)
+        await osc.stop()
+      else
+        await osc.play()
+      setPlaying(!playing)
     }
-    else {
-      await osc.play()
-      setPlaying(true)
+    catch (err) {
+      setPlaybackError(err instanceof Error ? err.message : 'Could not play the oscillator.')
     }
   }
 
@@ -86,10 +92,12 @@ function OscillatorToggle(): ReactElement {
       <button type="button" onClick={handleClick} disabled={loading}>
         {loading ? 'Loading…' : playing ? 'Stop' : 'Play A4 Sawtooth'}
       </button>
-      {error && <p className="error">{error.message}</p>}
+      {(error || playbackError) && <p role="alert">{error?.message ?? playbackError}</p>}
     </section>
   )
 }
+
+// #endregion oscillator-toggle
 
 /**
  * Section 3 — `usePolySynth` three-key mini keyboard.

@@ -103,8 +103,8 @@ For example, install Tuna.js separately to use its chorus. The following JavaScr
 
 ```javascript
 // Module imports
-import Tuna from 'tunajs'
 import { wrapEffect } from 'ez-web-audio'
+import Tuna from 'tunajs'
 
 function addChorus(ctx, sound) {
   const tuna = new Tuna(ctx)

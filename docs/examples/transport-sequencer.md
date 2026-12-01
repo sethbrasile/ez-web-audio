@@ -29,6 +29,8 @@ The Transport clock is the heartbeat of the whole demo: a Worker-backed musical 
 
 Each drum track (Kick, Snare, Hi-hat) is a `BeatTrack` that loads three sample variations and uses round-robin playback for a natural feel. Calling `syncTo(transport)` locks the beat track to the transport clock at whatever resolution it's given — this demo syncs all three drum lanes at 16th notes, while the melody tracks below run on their own musical-time `Sequence`, giving the whole rig multi-resolution sync from one shared clock:
 
+<!-- typecheck -->
+
 ```typescript
 import { createBeatTrack, createTransport } from 'ez-web-audio'
 
@@ -38,6 +40,7 @@ const kick = await createBeatTrack(['/kick1.wav', '/kick2.wav', '/kick3.wav'], {
 // Numbers set velocity (0-1) as well as active/inactive -- 1 = accent, 0.6 = ghost note
 kick.setPattern([1, 0, 0, 0, 0, 0, 0.6, 0, 1, 0, 0, 0]) // first 12 of the 32-step pattern
 kick.syncTo(transport, { noteType: 1 / 16 }) // lock to transport grid
+transport.start()
 ```
 
 ### Swing: One Knob vs. Hand-Placed Shuffle
@@ -57,24 +60,23 @@ The Bass and Lead tracks use `createSequence()` to schedule notes at precise mus
 
 Each note gets its own `Oscillator` instead of one shared oscillator being retriggered -- reusing a single oscillator across triggers means a new note can race the previous note's release tail and click or screech. A chord stab (several notes at once, like the Lead track) is just several Oscillators triggered by the same sequence event:
 
+<!-- typecheck -->
+
 ```typescript
-import { createOscillator, createSequence, createTransport, getAudioContext } from 'ez-web-audio'
+import { createOscillator, createSequence, createTransport } from 'ez-web-audio'
 
 const transport = await createTransport({ bpm: 96, timeSignature: [4, 4] })
 transport.loop = true
 transport.loopEnd = '2m'
-const ctx = await getAudioContext()
 
-// sustain: 0 -- each note fades out on its own after decay, so it never
-// needs to be stopped or retriggered. The envelope's attack peaks at the
-// oscillator's `gain`, so both options compose.
+// Each note decays to silence a quarter second after its scheduled start.
 const envelope = { attack: 0.005, decay: 0.25, sustain: 0, release: 0.05 }
-const e2 = await createOscillator(ctx, { note: 'E2', type: 'triangle', gain: 0.5, envelope })
-const g2 = await createOscillator(ctx, { note: 'G2', type: 'triangle', gain: 0.5, envelope })
+const e2 = await createOscillator({ note: 'E2', type: 'triangle', gain: 0.5, envelope })
+const g2 = await createOscillator({ note: 'G2', type: 'triangle', gain: 0.5, envelope })
 
-const bassSeq = createSequence(transport, { length: '2m', loop: true }) // SYNC -- no await
-bassSeq.at(0, t => e2.playIn(Math.max(0, t - ctx.currentTime))) // E2
-bassSeq.at(1.5, t => g2.playIn(Math.max(0, t - ctx.currentTime))) // G2
+const bassSeq = createSequence(transport, { length: '2m', loop: true })
+bassSeq.at(0, time => e2.playAt(time)) // E2
+bassSeq.at(1.5, time => g2.playAt(time)) // G2
 
 transport.start()
 ```
