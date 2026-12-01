@@ -199,18 +199,19 @@ export async function unlockAudioContext(audioContext: AudioContext): Promise<vo
   const b = document.body
   const events = ['touchstart', 'touchend', 'mousedown', 'keydown']
 
-  function clean(): void {
-    events.forEach(e => b.removeEventListener(e, unlock))
+  let unlock: () => void
+  const unlockPromise = new Promise<void>((resolve, reject) => {
+    // resume() before user activation can stay pending. An eligible gesture
+    // can settle the shared operation even if that first call never resolves.
+    unlock = () => {
+      audioContext.resume().then(resolve, reject)
+    }
+    events.forEach(event => b.addEventListener(event, unlock, false))
+    unlock()
+  }).finally(() => {
+    events.forEach(event => b.removeEventListener(event, unlock))
     _pendingUnlocks.delete(audioContext)
-  }
-
-  async function unlock(): Promise<void> {
-    await audioContext.resume().then(clean)
-  }
-
-  events.forEach(e => b.addEventListener(e, unlock, false))
-
-  const unlockPromise = audioContext.resume()
+  })
   _pendingUnlocks.set(audioContext, unlockPromise)
   return unlockPromise
 }

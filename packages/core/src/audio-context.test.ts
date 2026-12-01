@@ -212,28 +212,43 @@ describe('audio-context', () => {
       expect(addSpy).toHaveBeenCalledWith('keydown', expect.any(Function), false)
     })
 
-    it('a simulated gesture resolves via resume() and removes the gesture listeners', async () => {
+    it('removes listeners after a direct resume and allows a later suspension to unlock', async () => {
       const ctx = createSuspendedContext()
-      const resumeSpy = vi.spyOn(ctx, 'resume')
-      const removeSpy = vi.spyOn(document.body, 'removeEventListener')
-
-      // Initial call fires the "attempt resume immediately" path — await it so
-      // the gesture listeners are fully registered before we simulate one.
+      const resume = vi.spyOn(ctx, 'resume').mockResolvedValue(undefined)
+      const remove = vi.spyOn(document.body, 'removeEventListener')
       await unlockAudioContext(ctx)
-      const resumeCallsFromInitialAttempt = resumeSpy.mock.calls.length
-
-      // Simulate a user gesture (mousedown) — this is the addEventListener
-      // callback the module registered, not a call to unlockAudioContext.
+      expect(remove).toHaveBeenCalledTimes(4)
       document.body.dispatchEvent(new Event('mousedown'))
-      // Let the unlock() handler's `resume().then(clean)` microtask settle.
-      await Promise.resolve()
-      await Promise.resolve()
+      expect(resume).toHaveBeenCalledTimes(1)
+      // This mock remains suspended, simulating a new interruption.
+      await unlockAudioContext(ctx)
+      expect(resume).toHaveBeenCalledTimes(2)
+    })
 
-      expect(resumeSpy.mock.calls.length).toBeGreaterThan(resumeCallsFromInitialAttempt)
-      expect(removeSpy).toHaveBeenCalledWith('touchstart', expect.any(Function))
-      expect(removeSpy).toHaveBeenCalledWith('touchend', expect.any(Function))
-      expect(removeSpy).toHaveBeenCalledWith('mousedown', expect.any(Function))
-      expect(removeSpy).toHaveBeenCalledWith('keydown', expect.any(Function))
+    it('settles all waiting factories when a gesture resumes a blocked context', async () => {
+      const ctx = createSuspendedContext()
+      vi.spyOn(ctx, 'resume').mockReturnValueOnce(new Promise(() => {})).mockResolvedValue(undefined)
+      const remove = vi.spyOn(document.body, 'removeEventListener')
+      const first = unlockAudioContext(ctx)
+      const second = unlockAudioContext(ctx)
+      document.body.dispatchEvent(new Event('mousedown'))
+      await Promise.all([first, second])
+      expect(remove).toHaveBeenCalledTimes(4)
+    })
+
+    it.each(['direct', 'gesture'])('can retry a failed %s resume', async (kind) => {
+      const ctx = createSuspendedContext()
+      const resume = vi.spyOn(ctx, 'resume')
+      if (kind === 'gesture')
+        resume.mockReturnValueOnce(new Promise(() => {}))
+      resume.mockRejectedValueOnce(new Error('resume failed')).mockResolvedValue(undefined)
+      const remove = vi.spyOn(document.body, 'removeEventListener')
+      const result = expect(unlockAudioContext(ctx)).rejects.toThrow('resume failed')
+      if (kind === 'gesture')
+        document.body.dispatchEvent(new Event('mousedown'))
+      await result
+      expect(remove).toHaveBeenCalledTimes(4)
+      await expect(unlockAudioContext(ctx)).resolves.toBeUndefined()
     })
 
     it('concurrent calls for the same suspended context share one promise and register listeners once', async () => {
