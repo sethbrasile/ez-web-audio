@@ -5,29 +5,17 @@ description: Learn precise audio scheduling with play(), playIn(), and playAt() 
 
 # Why Timing Drifts
 
-Master Web Audio's scheduling system for precise, synchronized playback.
+Play the three-note sequence below. Each note starts half a second after the previous one, even when the samples take longer than that to download on the first click.
+
+<span id="timing-methods"></span>
 
 ## Quick Reference
 
-The interactive demo below shows four timing methods:
-
-```typescript
-// 1. Immediate playback
-sound.play()
-
-// 2. Delayed playback (relative)
-sound.playIn(1) // plays in 1 second
-
-// 3. Precise scheduling (absolute)
-const ctx = await getAudioContext()
-sound.playAt(ctx.currentTime + 0.5) // plays at exact time
-
-// 4. Perfect sync - multiple sounds at same time
-const now = ctx.currentTime
-osc1.playAt(now)
-osc2.playAt(now)
-osc3.playAt(now)
-```
+| Method | When the sound starts |
+|--------|-----------------------|
+| `sound.play()` | As soon as the audio context is ready |
+| `sound.playIn(1)` | One second from the current audio time |
+| `sound.playAt(start)` | At the given time in seconds on the audio clock |
 
 <llm-exclude>
 <TimingDemo />
@@ -35,111 +23,96 @@ osc3.playAt(now)
 
 <llm-only>
 
-Timing and scheduling demo: immediate playback with play(), delayed playback with playIn(), and precise scheduled playback with playAt().
+The timing demo plays a click immediately or after a one-second countdown, three samples spaced half a second apart, and a three-note C major chord with a shared onset.
 
 </llm-only>
 
 ## Why Timing Matters
 
-JavaScript's `setTimeout` and `setInterval` are unreliable for audio timing. They can drift by hundreds of milliseconds due to browser throttling, event loop congestion, and background tab deprioritization.
+A JavaScript timer can run late when the main thread is busy or the browser throttles a background tab. Once you submit a future start time to Web Audio, the audio engine can play the note while JavaScript is busy. The clock pauses when the audio context is suspended.
 
-Web Audio's timing system runs on a separate, high-priority thread with **sample-accurate precision**. The `AudioContext.currentTime` clock is independent of the JavaScript main thread and always advances at exactly the audio sample rate.
-
-This means:
-- No drift or jitter
-- Perfect synchronization across multiple sounds
-- Accurate scheduling even in background tabs
-- Reliable timing for musical applications
-
-## Timing Methods
-
-| Method | Use Case | Example |
-|--------|----------|---------|
-| `play()` | Immediate playback | `sound.play()` |
-| `playIn(seconds)` | Delayed playback (relative) | `sound.playIn(1)` plays in 1 second |
-| `playAt(time)` | Scheduled playback (absolute) | `sound.playAt(ctx.currentTime + 0.5)` |
-
-## Perfect Synchronization
-
-When you need multiple sounds to start at exactly the same moment, use `playAt()` with `audioContext.currentTime`:
-
-```typescript
-import { createOscillator, getAudioContext } from 'ez-web-audio'
-
-const ctx = await getAudioContext()
-const now = ctx.currentTime
-
-// All three oscillators start at EXACTLY the same sample
-const c = await createOscillator({ frequency: 261.63 })
-const e = await createOscillator({ frequency: 329.63 })
-const g = await createOscillator({ frequency: 392.00 })
-
-c.playAt(now)
-e.playAt(now)
-g.playAt(now)
-```
-
-This achieves **sample-perfect synchronization** — the kind of precision impossible with JavaScript timers.
+Read `AudioContext.currentTime` **after** the context is running and the samples have decoded. A timestamp captured before a slow download can already be in the past by the time you call `playAt()`. Several overdue notes can then sound together.
 
 ## Immediate Playback
 
-For simple cases where you just want to play a sound right now:
+Call `playClick()` from a click or tap handler so the browser can activate audio. Pass the URL of a sample your app serves. You can use a copy of the [demo click](/audio/click.mp3).
+
+<!-- typecheck -->
 
 ```typescript
 import { createSound } from 'ez-web-audio'
 
-// Must be called in response to user interaction (e.g., button click)
-const sound = await createSound('/audio/click.mp3')
-sound.play()
+export async function playClick(url: string, delaySeconds = 0) {
+  const click = await createSound(url)
+  click.once('end', () => click.dispose())
+  if (delaySeconds > 0)
+    click.playIn(delaySeconds)
+  else
+    await click.play()
+  return click
+}
 ```
 
 ## Delayed Playback
 
-Schedule a sound to play after a delay using `playIn()`:
-
-```typescript
-const sound = await createSound('/audio/kick.mp3')
-
-// Play in 1 second
-sound.playIn(1)
-
-// Play in 500ms
-sound.playIn(0.5)
-```
-
-Behind the scenes, `playIn()` converts the relative delay to an absolute time using `audioContext.currentTime + seconds`.
+Call `playClick(url, 1)` to schedule the click one second after loading finishes. Pass `0.5` for half a second. To cancel a pending click, call `dispose()` on the returned sound.
 
 ## Scheduled Playback
 
-For precise control, use `playAt()` with absolute times from the audio clock:
+For a drum pattern, prepare one voice per scheduled hit. Scheduling a second hit on the same `Sound` retriggers that voice. Here the two kick hits and the two hi-hat hits each have their own instances, even though each pair shares a sample URL.
+
+<!-- typecheck -->
 
 ```typescript
-import { createSound, getAudioContext } from 'ez-web-audio'
+import { createSounds, getAudioContext } from 'ez-web-audio'
 
-const ctx = await getAudioContext()
-const now = ctx.currentTime
+export async function preparePattern(kickUrl: string, snareUrl: string, hatUrl: string) {
+  const hits = await createSounds([kickUrl, hatUrl, snareUrl, hatUrl, kickUrl])
 
-const kick = await createSound('/audio/kick.mp3')
-const snare = await createSound('/audio/snare.mp3')
-const hihat = await createSound('/audio/hihat.mp3')
-
-// Schedule a drum pattern
-kick.playAt(now + 0.0) // Beat 1
-hihat.playAt(now + 0.25) // 16th note later
-snare.playAt(now + 0.5) // Beat 2
-hihat.playAt(now + 0.75) // Another 16th
-kick.playAt(now + 1.0) // Beat 3
+  return {
+    async play() {
+      const ctx = await getAudioContext()
+      const start = ctx.currentTime + 0.05
+      await Promise.all(hits.map((sound, i) => sound.playAt(start + i * 0.25)))
+    },
+    dispose() {
+      hits.forEach(sound => sound.dispose())
+    },
+  }
+}
 ```
 
-All scheduling happens instantly in JavaScript. The sounds will play at their scheduled times with sample-accurate precision, even if your JavaScript code blocks or the tab loses focus.
+On the first press, await `preparePattern()` with URLs for your [kick](/audio/drum-samples/kick1.wav), [snare](/audio/drum-samples/snare1.wav), and [hi-hat](/audio/drum-samples/hihat1.wav), then call the returned object's `play()`. The 50 ms lead gives the browser time to submit all five notes before the first hit. Keep the object for replay and call `dispose()` when removing the instrument.
+
+## Perfect Synchronization
+
+For a chord, give every voice the same start and stop times. This C major chord sounds for one second. Both times go to the audio engine as soon as the voices are ready.
+
+<!-- typecheck -->
+
+```typescript
+import { createOscillator, getAudioContext } from 'ez-web-audio'
+
+export async function playChord() {
+  const ctx = await getAudioContext()
+  const voices = await Promise.all([261.63, 329.63, 392].map(frequency =>
+    createOscillator(ctx, { frequency, type: 'triangle', gain: 0.2 }),
+  ))
+  const start = ctx.currentTime + 0.05
+  await Promise.all(voices.map(async (voice) => {
+    voice.once('end', () => voice.dispose())
+    await voice.playAt(start)
+    await voice.stopAt(start + 1)
+  }))
+  return voices
+}
+```
+
+Call `playChord()` from a button handler. Each voice releases its resources at the end of the note. To silence the chord early, call `dispose()` on each returned voice.
 
 ## API Used
 
-- **`play()`** — Play sound immediately
-- **`playIn(seconds)`** — Play sound after a delay
-- **`playAt(time)`** — Play sound at specific audio clock time
-- **`getAudioContext()`** — Get the global AudioContext
-- **`audioContext.currentTime`** — Current time on the audio clock (in seconds)
+`playAt(time)` resolves when the library has submitted the start time. To schedule a stop, pass a second absolute timestamp to `stopAt(time)`. For a sample that should play to its natural end, listen for its `end` event.
 
 ## Next Steps
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { useAudioContext, useCleanup } from '@ez-web-audio/vue'
-import { audioContextAwareTimeout, createOscillator, createSound } from 'ez-web-audio'
+import { useOscillator, useSound } from '@ez-web-audio/vue'
+import { getAudioContext } from 'ez-web-audio'
+import { withBase } from 'vitepress'
 import { onUnmounted, ref } from 'vue'
 import DemoFrame from './kit/DemoFrame.vue'
 import SegmentDisplay from './kit/SegmentDisplay.vue'
@@ -8,150 +9,139 @@ import TriggerPad from './kit/TriggerPad.vue'
 
 const error = ref('')
 const countdownActive = ref(false)
-const countdownValue = ref(1.0)
-const timelineNotes = ref([false, false, false])
+const countdownValue = ref(1)
+const timelineNotes = ref(0)
 const sequencePlaying = ref(false)
 const chordPlaying = ref(false)
 
-const cleanup = useCleanup()
-const { getContext } = useAudioContext()
-let rafId: number | null = null
-let timeouts: number[] = []
-// clearTimeout from the audioContextAwareTimeout instance (set after first audio init)
-let acClearTimeout: ((id: number) => void) | null = null
+const immediate = useSound()
+const delayed = useSound()
+const sequence = ['click', 'Db5', 'Eb5'].map(name => ({ name, voice: useSound() }))
+const chord = [261.63, 329.63, 392].map(frequency => ({ frequency, voice: useOscillator() }))
+const frames = new Set<number>()
+let unmounted = false
+
+function sampleUrl(name: string) {
+  return withBase(`/audio/${name}.mp3`)
+}
+
+function reportError(cause: unknown) {
+  if (!unmounted)
+    error.value = cause instanceof Error ? cause.message : 'Playback failed'
+}
+
+// Each active display holds one frame. The audio clock determines what it shows.
+function animateWhile(update: () => boolean) {
+  let frame = 0
+  function tick() {
+    frames.delete(frame)
+    if (!unmounted && update()) {
+      frame = requestAnimationFrame(tick)
+      frames.add(frame)
+    }
+  }
+  tick()
+}
 
 async function playNow() {
   try {
     error.value = ''
-    const sound = cleanup.register(await createSound('/ez-web-audio/audio/click.mp3'))
-    sound.play()
+    const click = await immediate.load(sampleUrl('click'))
+    if (!unmounted)
+      await click.play()
   }
-  catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to play sound'
+  catch (cause) {
+    reportError(cause)
   }
 }
 
 async function playDelayed() {
+  if (countdownActive.value)
+    return
+  countdownActive.value = true
+  countdownValue.value = 1
   try {
     error.value = ''
-    const sound = cleanup.register(await createSound('/ez-web-audio/audio/click.mp3'))
-    const ctx = await getContext()
-    const startTime = ctx.currentTime
-    const targetTime = startTime + 1
-
-    sound.playIn(1)
-    countdownActive.value = true
-    countdownValue.value = 1.0
-
-    function updateCountdown() {
-      const remaining = targetTime - ctx.currentTime
-      if (remaining <= 0) {
-        countdownValue.value = 0
-        countdownActive.value = false
-        rafId = null
-        return
-      }
-      countdownValue.value = remaining
-      rafId = requestAnimationFrame(updateCountdown)
-    }
-    rafId = requestAnimationFrame(updateCountdown)
+    const [ctx, click] = await Promise.all([getAudioContext(), delayed.load(sampleUrl('click'))])
+    if (unmounted)
+      return
+    const target = ctx.currentTime + 1
+    click.playIn(1)
+    animateWhile(() => {
+      countdownValue.value = Math.max(0, target - ctx.currentTime)
+      countdownActive.value = countdownValue.value > 0
+      return countdownActive.value
+    })
   }
-  catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to play sound'
+  catch (cause) {
+    reportError(cause)
     countdownActive.value = false
   }
 }
 
 async function playSequence() {
+  if (sequencePlaying.value)
+    return
+  sequencePlaying.value = true
   try {
     error.value = ''
-    sequencePlaying.value = true
-    const ctx = await getContext()
-    const now = ctx.currentTime
-
-    const s1 = cleanup.register(await createSound('/ez-web-audio/audio/click.mp3'))
-    const s2 = cleanup.register(await createSound('/ez-web-audio/audio/Db5.mp3'))
-    const s3 = cleanup.register(await createSound('/ez-web-audio/audio/Eb5.mp3'))
-
-    s1.playAt(now + 0.0)
-    s2.playAt(now + 0.5)
-    s3.playAt(now + 1.0)
-
-    // Use audioContext-aware setTimeout to keep visual sync with audio clock
-    const { setTimeout: acSetTimeout, clearTimeout: acClearTimeoutFn } = audioContextAwareTimeout(ctx)
-    acClearTimeout = acClearTimeoutFn
-
-    // Visual feedback synchronized to audio clock
-    timelineNotes.value = [true, false, false]
-
-    const t1 = acSetTimeout(() => {
-      timelineNotes.value = [true, true, false]
-    }, 500)
-    timeouts.push(t1)
-
-    const t2 = acSetTimeout(() => {
-      timelineNotes.value = [true, true, true]
-    }, 1000)
-    timeouts.push(t2)
-
-    const t3 = acSetTimeout(() => {
-      timelineNotes.value = [false, false, false]
-      sequencePlaying.value = false
-    }, 1500)
-    timeouts.push(t3)
+    const [ctx, sounds] = await Promise.all([
+      getAudioContext(),
+      Promise.all(sequence.map(({ name, voice }) => voice.load(sampleUrl(name)))),
+    ])
+    if (unmounted)
+      return
+    const start = ctx.currentTime + 0.05
+    await Promise.all(sounds.map((sound, i) => sound.playAt(start + i * 0.5)))
+    animateWhile(() => {
+      const elapsed = ctx.currentTime - start
+      sequencePlaying.value = elapsed < 1.5
+      timelineNotes.value = sequencePlaying.value ? Math.max(0, Math.floor(elapsed / 0.5) + 1) : 0
+      return sequencePlaying.value
+    })
   }
-  catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to play sequence'
+  catch (cause) {
+    reportError(cause)
     sequencePlaying.value = false
   }
 }
 
 async function playChord() {
+  if (chordPlaying.value)
+    return
+  chordPlaying.value = true
   try {
     error.value = ''
-    chordPlaying.value = true
-    const ctx = await getContext()
-    const now = ctx.currentTime
-
-    // C major chord (C4, E4, G4)
-    const c = cleanup.register(await createOscillator({ frequency: 261.63, type: 'triangle' }))
-    const e = cleanup.register(await createOscillator({ frequency: 329.63, type: 'triangle' }))
-    const g = cleanup.register(await createOscillator({ frequency: 392.00, type: 'triangle' }))
-
-    const oscillators = [c, e, g]
-    oscillators.forEach((osc) => {
-      osc.changeGainTo(0.2)
-      osc.playAt(now)
+    const [ctx, voices] = await Promise.all([
+      getAudioContext(),
+      Promise.all(chord.map(({ frequency, voice }) => voice.load({ frequency, type: 'triangle', gain: 0.2 }))),
+    ])
+    if (unmounted)
+      return
+    const start = ctx.currentTime + 0.05
+    const end = start + 1
+    await Promise.all(voices.map(async (voice) => {
+      await voice.playAt(start)
+      await voice.stopAt(end)
+    }))
+    animateWhile(() => {
+      chordPlaying.value = ctx.currentTime < end
+      return chordPlaying.value
     })
-
-    // Use audioContext-aware setTimeout to keep visual sync with audio clock
-    const { setTimeout: acSetTimeout, clearTimeout: acClearTimeoutFn } = audioContextAwareTimeout(ctx)
-    acClearTimeout = acClearTimeoutFn
-
-    const t = acSetTimeout(() => {
-      oscillators.forEach((osc) => {
-        try { osc.stop() }
-        catch {}
-      })
-      chordPlaying.value = false
-    }, 1000)
-    timeouts.push(t)
   }
-  catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to play chord'
+  catch (cause) {
+    reportError(cause)
     chordPlaying.value = false
   }
 }
 
 onUnmounted(() => {
-  // Cancel any active RAF
-  if (rafId !== null) {
-    cancelAnimationFrame(rafId)
-  }
-  // Clear all timeouts using the audioContext-aware clearTimeout when available
-  const clearFn = acClearTimeout ?? clearTimeout
-  timeouts.forEach(clearFn)
-  timeouts = []
+  unmounted = true
+  frames.forEach(id => cancelAnimationFrame(id))
+  immediate.reset()
+  delayed.reset()
+  for (const { voice } of [...sequence, ...chord])
+    voice.reset()
 })
 </script>
 
@@ -165,7 +155,7 @@ onUnmounted(() => {
     <section class="demo-section">
       <h3>1. Play Now</h3>
       <p>Immediate playback with <code>play()</code></p>
-      <TriggerPad label="Play Click" @trigger="playNow" />
+      <TriggerPad label="Play Click" :disabled="immediate.loading.value" @trigger="playNow" />
     </section>
 
     <hr class="section-divider">
@@ -194,14 +184,14 @@ onUnmounted(() => {
         <span class="timeline-caption">audio clock (locked)</span>
         <div class="timeline-row">
           <div
-            v-for="(active, i) in timelineNotes"
-            :key="i"
+            v-for="step in sequence.length"
+            :key="step"
             class="timeline-marker"
-            :class="{ active }"
+            :class="{ active: step <= timelineNotes }"
           >
             <div class="marker-circle" />
             <div class="marker-label">
-              {{ i * 0.5 }}s
+              {{ (step - 1) * 0.5 }}s
             </div>
           </div>
         </div>
