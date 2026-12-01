@@ -2,6 +2,7 @@ import { AudioContext as MockAudioContext } from 'standardized-audio-context-moc
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { _resetAudioContext, getMasterDestination, getOrCreateAudioContext, iosWorkaround, markIosWorkaroundPerformed, muteAll, setGlobalVolume, setMasterDestination, unlockAudioContext } from './audio-context'
 import { ValidationError } from './errors'
+import { Oscillator } from './oscillator'
 
 function createSuspendedContext(): AudioContext {
   const ctx = new MockAudioContext() as unknown as AudioContext
@@ -109,6 +110,30 @@ describe('audio-context', () => {
       expect(getMasterDestination()).toBe(node)
     })
 
+    it('routes an explicit context to its own destination while the shared context uses its master', () => {
+      const shared = getOrCreateAudioContext()
+      const master = shared.createGain()
+      setMasterDestination(master)
+      const other = new MockAudioContext() as unknown as AudioContext
+      for (const ctx of [shared, other]) {
+        const pan = ctx.createStereoPanner()
+        const connect = vi.spyOn(pan, 'connect')
+        vi.spyOn(ctx, 'createStereoPanner').mockReturnValue(pan)
+        const osc = new Oscillator(ctx)
+        expect(connect).toHaveBeenCalledWith(ctx === shared ? master : other.destination)
+        osc.dispose()
+      }
+      expect(getMasterDestination()).toBe(master)
+    })
+
+    it('drops a custom destination owned by a closed context', () => {
+      const shared = getOrCreateAudioContext()
+      setMasterDestination(shared.createGain())
+      Object.defineProperty(shared, 'state', { value: 'closed' })
+      getOrCreateAudioContext()
+      expect(getMasterDestination()).toBeNull()
+    })
+
     it('clears back to null', () => {
       const ctx = getOrCreateAudioContext()
       setMasterDestination(ctx.createGain() as unknown as AudioNode)
@@ -168,6 +193,41 @@ describe('audio-context', () => {
       muteAll(true)
       expect(getMasterDestination()).not.toBeNull()
       expect((getMasterDestination() as unknown as GainNode).gain.value).toBe(0)
+    })
+
+    it('recreates an active managed bus with volume and mute preserved when the shared context closes', () => {
+      const shared = getOrCreateAudioContext()
+      setGlobalVolume(0.35)
+      muteAll(true)
+      Object.defineProperty(shared, 'state', { value: 'closed' })
+
+      const next = getOrCreateAudioContext()
+      const gain = getMasterDestination() as GainNode
+      expect(gain.context).toBe(next)
+      expect(gain.gain.value).toBe(0)
+      muteAll(false)
+      expect(gain.gain.value).toBe(0.35)
+    })
+
+    it('keeps a cleared managed route cleared across shared-context replacement', () => {
+      const shared = getOrCreateAudioContext()
+      muteAll(true)
+      setMasterDestination(null)
+      Object.defineProperty(shared, 'state', { value: 'closed' })
+
+      muteAll(false)
+      expect(getMasterDestination()).toBeNull()
+    })
+
+    it('detects a closed context even when the next call is a managed volume update', () => {
+      const shared = getOrCreateAudioContext()
+      setGlobalVolume(0.25)
+      Object.defineProperty(shared, 'state', { value: 'closed' })
+
+      setGlobalVolume(0.75)
+      const gain = getMasterDestination() as GainNode
+      expect(gain.context).toBe(getOrCreateAudioContext())
+      expect(gain.gain.value).toBe(0.75)
     })
 
     it('_resetAudioContext clears the managed gain so a later call recreates it', () => {

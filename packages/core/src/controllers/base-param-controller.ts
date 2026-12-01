@@ -62,7 +62,7 @@ const SAFE_NEAR_ZERO = 0.00001
 export interface ParamController {
   gain: number
   pan: number
-  setValuesAtTimes: () => void
+  setValuesAtTimes: (startTime?: number) => void
   updateAudioSource: (source: OscillatorNode | AudioBufferSourceNode) => void
   updateGainNode: (gainNode: GainNode) => void
   updatePannerNode: (pannerNode: StereoPannerNode) => void
@@ -340,32 +340,45 @@ export class BaseParamController {
     }
   }
 
-  /**
-   * Apply a list of immediate parameter values at the current time.
-   * Uses resolveParam() to map control types to AudioParams.
-   *
-   * @param values - Array of ParamValue to apply
-   * @param currentTime - The audio context current time
-   * @protected
-   */
-  protected applyValues(values: ParamValue[], currentTime: number): void {
-    for (const item of values) {
-      this.resolveParam(item.type).setValueAtTime(item.value, currentTime)
+  /** Apply this play's queued parameter automation relative to its audible start. */
+  public setValuesAtTimes(startTime = this.gainNode.context.currentTime): void {
+    // A ramp without an explicit starting event interpolates from the time
+    // the browser receives it. Gain and frequency already have start events
+    // from setup(). Anchor the carried-over pan/detune when they have a ramp.
+    if (startTime > this.gainNode.context.currentTime) {
+      for (const type of ['pan', 'detune'] as const) {
+        if (this.linearValues.some(v => v.type === type) || this.exponentialValues.some(v => v.type === type)) {
+          const param = this.resolveParam(type)
+          param.setValueAtTime(param.value, startTime)
+        }
+      }
     }
+    this.clampPendingZeroBeforeExponentialRamp()
+    this.applyValues(this.startingValues, startTime)
+    this.applyValues(this.valuesAtTime, startTime)
+    this.applyRampValues(this.exponentialValues, startTime, 'exponential')
+    this.applyRampValues(this.linearValues, startTime, 'linear')
+    this.clearScheduledValues()
+  }
+
+  /** Schedule each set at its offset from the playback start. */
+  protected applyValues(values: (ParamValue & { time?: number })[], startTime: number): void {
+    for (const item of values)
+      this.resolveParam(item.type).setValueAtTime(item.value, startTime + (item.time ?? 0))
   }
 
   /**
-   * Apply a list of ramped parameter values relative to the current time.
+   * Apply a list of ramped parameter values relative to the playback start.
    * Uses resolveParam() to map control types to AudioParams.
    *
    * @param values - Array of ValueAtTime to apply
-   * @param currentTime - The audio context current time
+   * @param startTime - The audio context time at which playback begins
    * @param rampType - The ramp curve type ('exponential' or 'linear')
    * @protected
    */
-  protected applyRampValues(values: ValueAtTime[], currentTime: number, rampType: 'exponential' | 'linear'): void {
+  protected applyRampValues(values: ValueAtTime[], startTime: number, rampType: 'exponential' | 'linear'): void {
     for (const item of values) {
-      const time = currentTime + item.time
+      const time = startTime + item.time
       this.applyRampToParam(this.resolveParam(item.type), item.value, time, rampType)
     }
   }

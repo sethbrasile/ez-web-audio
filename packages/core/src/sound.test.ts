@@ -547,6 +547,22 @@ describe('sound', () => {
         expect(result).toHaveProperty('endingAt')
       })
 
+      it('anchors timed sets and ramps to a future buffer start', async () => {
+        const sound = createSound(audioContext)
+        const gain = sound.getGainNode().gain
+        const set = vi.spyOn(gain, 'setValueAtTime')
+        const ramp = vi.spyOn(gain, 'linearRampToValueAtTime')
+        sound.onPlayRamp('gain', 'linear').from(0).to(0.7).in(0.1)
+        sound.onPlaySet('gain').to(0.2).at(0.25)
+        const at = audioContext.currentTime + 0.5
+        await sound.playAt(at)
+
+        expect(set).toHaveBeenCalledWith(0, at)
+        expect(ramp).toHaveBeenCalledWith(0.7, at + 0.1)
+        expect(set).toHaveBeenCalledWith(0.2, at + 0.25)
+        sound.dispose()
+      })
+
       it('can schedule parameter change at specific time', () => {
         const sound = createSound(audioContext)
         // Should not throw
@@ -1057,6 +1073,21 @@ describe('sound', () => {
       const resumeSpy = vi.spyOn(sound.audioContext, 'resume')
       await sound.play()
       expect(resumeSpy).not.toHaveBeenCalled()
+    })
+
+    it('keeps a disposed pending play from allocating a new source after resume', async () => {
+      const sound = createSound(audioContext)
+      Object.defineProperty(audioContext, 'state', { value: 'suspended', configurable: true })
+      let resume!: () => void
+      vi.spyOn(audioContext, 'resume').mockImplementation(() => new Promise<void>((resolve) => {
+        resume = resolve
+      }))
+      const createSource = vi.spyOn(audioContext, 'createBufferSource')
+      const playing = sound.playAt(1)
+      sound.dispose()
+      resume()
+      await playing
+      expect(createSource).not.toHaveBeenCalled()
     })
 
     it('calls audioContext.resume() when state is suspended', async () => {

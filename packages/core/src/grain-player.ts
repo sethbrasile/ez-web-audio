@@ -4,7 +4,7 @@ import type { Effect } from './effects'
 import type { GrainPlayerEventMap } from './events/event-types'
 import { convertValue } from '@utils/convert-value'
 import { WorkerTimer } from '@utils/worker-timer'
-import { getMasterDestination } from './audio-context'
+import { getDefaultDestination } from './audio-context'
 import { ValidationError } from './errors'
 import { TypedEventEmitter } from './events/typed-event-emitter'
 
@@ -128,8 +128,7 @@ export class GrainPlayer extends TypedEventEmitter<GrainPlayerEventMap> {
     this.sharedBusInput = audioContext.createGain()
     this.masterGain = audioContext.createGain()
     this.masterPan = audioContext.createStereoPanner()
-    // Honor a global master bus if one is set; else the hardware destination.
-    this._destination = getMasterDestination() ?? audioContext.destination
+    this._destination = getDefaultDestination(audioContext)
 
     // Apply initial gain/pan
     if (options?.gain !== undefined) {

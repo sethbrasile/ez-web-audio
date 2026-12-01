@@ -63,22 +63,9 @@ export class OscillatorController extends BaseParamController implements ParamCo
    * Apply all scheduled parameter values and envelope to the current audio nodes.
    * Called by Oscillator.setup() before each play().
    */
-  public setValuesAtTimes(): void {
-    const { oscillator: { context: { currentTime } } } = this
-
-    // Apply envelope first (sets initial gain to 0, schedules attack-decay-sustain ramps
-    // scaled to the oscillator's target gain)
-    if (this.envelope) {
-      this.envelope.applyTo(this.gainNode.gain, currentTime, this.envelopePeak)
-    }
-
-    // Then apply other parameter automation
-    this.clampPendingZeroBeforeExponentialRamp()
-    this.applyValues(this.startingValues, currentTime)
-    this.applyValues(this.valuesAtTime, currentTime)
-    this.applyRampValues(this.exponentialValues, currentTime, 'exponential')
-    this.applyRampValues(this.linearValues, currentTime, 'linear')
-    this.clearScheduledValues()
+  public override setValuesAtTimes(startTime = this.gainNode.context.currentTime): void {
+    this.envelope?.applyTo(this.gainNode.gain, startTime, this.envelopePeak)
+    super.setValuesAtTimes(startTime)
   }
 
   /**

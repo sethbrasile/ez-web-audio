@@ -82,10 +82,18 @@ describe('soundController', () => {
       controller.onPlaySet('gain').to(0.5).at(1.0)
       const spy = vi.spyOn(gainNode.gain, 'setValueAtTime')
       controller.setValuesAtTimes()
-      // The valuesAtTime should apply at currentTime, not currentTime + offset
-      // Looking at the implementation, valuesAtTime uses the same applyValues which doesn't add time offset
-      // So it applies at currentTime as well
-      expect(spy).toHaveBeenCalled()
+      expect(spy).toHaveBeenCalledWith(0.5, audioContext.currentTime + 1)
+    })
+
+    it('holds the current pan until a future ramp begins', () => {
+      controller.update('pan').to(-0.5).as('ratio')
+      controller.onPlaySet('pan').to(0.5).endingAt(0.25, 'linear')
+      const set = vi.spyOn(pannerNode.pan, 'setValueAtTime')
+      const ramp = vi.spyOn(pannerNode.pan, 'linearRampToValueAtTime')
+      const start = audioContext.currentTime + 1
+      controller.setValuesAtTimes(start)
+      expect(set).toHaveBeenCalledWith(-0.5, start)
+      expect(ramp).toHaveBeenCalledWith(0.5, start + 0.25)
     })
 
     it('applies exponentialValues via exponentialRampToValueAtTime', () => {

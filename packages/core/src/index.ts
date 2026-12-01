@@ -206,7 +206,7 @@ export function getAudioContextSync(): AudioContext {
  *
  * Rules:
  * - The `node` MUST belong to the shared library context ({@link getAudioContext}).
- *   Web Audio nodes cannot connect across `AudioContext`s.
+ *   Factories given a different context use that context's own destination.
  * - Only instances created AFTER this call pick up the destination. Move an
  *   existing instance with `instance.setDestination(node)`.
  * - Pass `null` to restore direct-to-hardware routing for future instances.

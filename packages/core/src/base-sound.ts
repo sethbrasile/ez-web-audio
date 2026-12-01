@@ -7,10 +7,16 @@ import type { Effect } from './effects'
 import type { BaseSoundEventMap } from './events/event-types'
 import { convertValue } from '@utils/convert-value'
 import audioContextAwareTimeout from '@utils/timeout'
-import { getMasterDestination } from './audio-context'
+import { getDefaultDestination } from './audio-context'
 import { debugConnection, debugEvent } from './debug'
 import { ValidationError } from './errors'
 import { TypedEventEmitter } from './events/typed-event-emitter'
+
+// Offline contexts start suspended so callers can schedule the entire render.
+// Only a realtime context should be resumed when scheduling a source.
+function needsResume(context: AudioContext): boolean {
+  return context.state === 'suspended' && !('startRendering' in context)
+}
 
 /**
  * Configuration options for BaseSound and its subclasses.
@@ -172,7 +178,17 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
 
   protected abstract controller: ParamController
   protected abstract wireConnections(): void
-  protected abstract setup(): void
+  protected abstract setup(startTime: number): void
+
+  /** Restore the user's gain and hold it until this source's automation starts. */
+  protected resetGainForPlayback(startTime: number): void {
+    const { gain } = this.gainNode
+    const now = this.audioContext.currentTime
+    gain.cancelScheduledValues(now)
+    gain.setValueAtTime(this._targetGain, now)
+    if (startTime > now)
+      gain.setValueAtTime(this._targetGain, startTime)
+  }
 
   /**
    * @property audioSourceNode
@@ -225,8 +241,7 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
 
     // Initialize effect chain infrastructure
     this.effectChainInput = audioContext.createGain()
-    // Honor a global master bus if one is set; else the hardware destination.
-    this._destination = getMasterDestination() ?? audioContext.destination
+    this._destination = getDefaultDestination(audioContext)
 
     // Wire up the initial effect chain (no effects yet)
     this.wireEffectChain()
@@ -896,18 +911,20 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
     if (this._disposed) {
       throw new ValidationError('Cannot play a disposed sound. Create a new instance.')
     }
-
     const { audioContext } = this
 
     // Cancel stale timeouts from any previous play cycle to prevent _isPlaying corruption
     this._cancelPendingTimeouts()
 
-    if (audioContext.state === 'suspended') {
+    if (needsResume(audioContext)) {
       await audioContext.resume()
+      // A component can release its instrument while browser activation is pending.
+      if (this._disposed)
+        return
     }
 
     // Warn if AudioContext remains suspended after resume attempt
-    if (audioContext.state === 'suspended' && !BaseSound._hasWarnedAboutSuspended) {
+    if (needsResume(audioContext) && !BaseSound._hasWarnedAboutSuspended) {
       console.warn(
         'ez-web-audio: AudioContext is suspended. Audio will not play until a user interaction (click, tap, keypress) occurs. '
         + 'Call initAudio() from a user gesture handler, or ensure play() is called after user interaction.',
@@ -915,7 +932,7 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
       BaseSound._hasWarnedAboutSuspended = true
     }
 
-    this.setup()
+    this.setup(Math.max(time, audioContext.currentTime))
 
     const { currentTime } = audioContext
     const sourceNode = this.audioSourceNode
@@ -1015,7 +1032,7 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
    * ```
    */
   public async stopAt(time: number): Promise<void> {
-    if (this.audioContext.state === 'suspended') {
+    if (needsResume(this.audioContext)) {
       await this.audioContext.resume()
     }
 

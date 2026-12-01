@@ -34,6 +34,7 @@ describe('audioSprite', () => {
     } as unknown as AudioBufferSourceNode
 
     mockGainNode = {
+      context: audioContext,
       gain: { value: 1 },
       connect: vi.fn().mockReturnThis(),
       disconnect: vi.fn(),
