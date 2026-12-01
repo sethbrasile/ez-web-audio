@@ -64,7 +64,7 @@
     "prepublishOnly": "pnpm typecheck && pnpm test --run && pnpm build"
   },
   "devDependencies": {
-    "happy-dom": "^20.6.1",
+    "happy-dom": "^21.0.4",
     "standardized-audio-context": "^25.3.77",
     "standardized-audio-context-mock": "^9.7.9",
     "typescript": "^5.9.3",
