@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: 7
 milestone_name: Feature Demos
 status: awaiting_uat
-stopped_at: M8 Phases 74 + 77 COMPLETE — all machine-runnable work done; STOPPED at HUMAN GATE 2 (listening, deferred) which blocks Phase 76; gate 3 (UAT) then blocks 78
-last_updated: "2026-07-11T01:30:00.000Z"
-last_activity: 2026-07-10 — Phases 74 AND 77 complete in one run. 74-02: claude-design packet implemented (EWA tokens + Signal-green brand, 12-SFC kit, all 22 demos + PianoKeyboard restyled presentation-only, IA triage; screenshots in phase dir). 77-01: @ez-web-audio/react — 15 hooks mirroring Vue 1:1, SSR/StrictMode-safe, 34 TDD tests, examples/react-basic StackBlitz app (embed dead until publish), react-integration guide rewritten on real package. Exit gates green (1944 core + 31 vue + 34 react unit, docs build, 72/72 E2E). REMAINING M8: Phase 76 (needs gate-2 listen), Phase 78 (needs gate-3 UAT + gate-4 publish). Nothing machine-runnable left — waiting on Seth. ~100 commits ahead of origin (Seth pushes).
+stopped_at: Groovebox and existing-example corrections implemented. Candidate listening, scope sign-off and npm publication remain open.
+last_updated: "2026-12-01"
+last_activity: Existing demos, both bindings and the Phase 76 showcase verified with packed consumers and browser audio measurements.
 progress:
   total_phases: 11
   completed_phases: 11
@@ -16,8 +16,9 @@ progress:
 
 # Project State: EZ Audio
 
-**Last Updated:** 2026-07-09 (planning reconciliation after ~3.5 month pause)
-**Current Focus:** Human UAT for M7 demos, then complete Milestone 7
+**Last Updated:** 2026-12-01
+
+**Current focus:** Validate the 0.2.0 candidate. The three packages are still awaiting npm publication.
 
 ## Project Reference
 
@@ -28,9 +29,11 @@ See: .planning/PROJECT.md (updated 2026-07-09)
 
 ## Current Position
 
-Phase: M8 Phases 72, 73, 75 code-complete. Phase 75 STOPPED at HUMAN GATE 2 (listening). Phases 72+73 fully done.
-Status: Executing M8 per `.planning/M8-PLAYBOOK.md`. Design packet at `.planning/DESIGN-HANDOFF/` (gate 1 done). M7 UAT waived to run in parallel (Seth, 2026-07-09).
-Next: **74-02 (design implementation)** — start at `.planning/phases/74-demo-design-cohesion/74-02-RESUME.md` (Task 0: expand `.planning/DESIGN-HANDOFF/` packet into 74-02-TASKS.md, then execute). **Gate-2 re-listen DEFERRED by Seth 2026-07-10** — gate 2 stays OPEN, Phase 76 stays blocked, re-listen happens when Seth returns to it.
+On December 1 Seth prioritized existing examples and package installability, then authorized building the designed Groovebox. The homepage player and full editor are implemented. The React guide now runs the workspace example locally. See the Phase 76 engine and interface summaries for measured audio output, layout checks and sharing behavior.
+
+Candidate listening and physical iOS verification remain distinct from these automated checks. The audit's cross-model trial stays deferred. Bead `ez-audio-32u` tracks the remaining release decisions and publish approval.
+
+### Historical listening record
 
 Round-3 fix record: all 12 beads closed (`bd list` empty). Core: stale-source-node lifecycle fixes (PolySynth voice independence, Sound retrigger release, SampledNote end fade, stop-cancels-scheduled, frequency persistence) — 1928→1944 tests. Demos: TransportSequencer rebuilt (mechanics + musical redesign + fluid grid), Ambient rebuilt from research, EffectsChain plucked pattern source, GrainPlayer pad retune, SynthDrumKit 4s drop, XYPad/SoundfontPiano click fixes. Full record: 75-01-SUMMARY.md "round-3 fix work" section. Gates green: 1944+31 unit, 72/72 E2E, lint, typecheck.
 
