@@ -183,10 +183,12 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
   /** Restore the user's gain and hold it until this source's automation starts. */
   protected resetGainForPlayback(startTime: number): void {
     const { gain } = this.gainNode
-    const now = this.audioContext.currentTime
-    gain.cancelScheduledValues(now)
-    gain.setValueAtTime(this._targetGain, now)
-    if (startTime > now)
+    // The clock can move a quantum while setup builds the new source. Keep
+    // the gain reset at or before the note's first automation event.
+    const resetAt = Math.min(this.audioContext.currentTime, startTime)
+    gain.cancelScheduledValues(resetAt)
+    gain.setValueAtTime(this._targetGain, resetAt)
+    if (startTime > resetAt)
       gain.setValueAtTime(this._targetGain, startTime)
   }
 
