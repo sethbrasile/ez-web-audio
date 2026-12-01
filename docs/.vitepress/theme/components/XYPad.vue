@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useCleanup, useOscillator } from '@ez-web-audio/vue'
+import { useOscillator } from '@ez-web-audio/vue'
 import { onMounted, onUnmounted, ref } from 'vue'
 import DemoFrame from './kit/DemoFrame.vue'
 import KeyboardHintChip from './kit/KeyboardHintChip.vue'
@@ -32,7 +32,8 @@ let lastDrawX: number | undefined
 let lastDrawY: number | undefined
 let themeObserver: MutationObserver | null = null
 
-const cleanup = useCleanup()
+let playRequest = 0
+let mouseHeld = false
 const { instance: oscillator, load: loadOsc, reset: resetOsc } = useOscillator()
 
 // Note mapping for frequency to note name
@@ -193,36 +194,36 @@ function updateFromPosition(x: number, y: number) {
 }
 
 async function startPlaying(x: number, y: number) {
+  const request = ++playRequest
   try {
     error.value = ''
 
     // Create new oscillator
-    const osc = cleanup.register(await loadOsc({
+    const osc = await loadOsc({
       frequency: currentFreq.value,
       type: waveType.value,
-    }))
+    })
+    if (request !== playRequest)
+      return
     osc.changeGainTo(currentGain.value)
-    osc.play()
+    await osc.play()
+    if (request !== playRequest)
+      return
     isPlaying.value = true
 
     updateFromPosition(x, y)
   }
   catch (e) {
+    if (request !== playRequest)
+      return
     error.value = e instanceof Error ? e.message : 'Failed to start oscillator'
     console.error('Error starting oscillator:', e)
   }
 }
 
 function stopPlaying() {
-  if (oscillator.value) {
-    try {
-      oscillator.value.stop()
-    }
-    catch (e) {
-      console.error('Error stopping oscillator:', e)
-    }
-    resetOsc()
-  }
+  playRequest++
+  resetOsc()
   isPlaying.value = false
   drawGrid() // Redraw without crosshair
 }
@@ -244,6 +245,7 @@ function onWaveformSelect(wave: string) {
 }
 
 function handleMouseDown(e: MouseEvent) {
+  mouseHeld = true
   const rect = canvas.value?.getBoundingClientRect()
   if (!rect)
     return
@@ -267,7 +269,10 @@ function handleMouseMove(e: MouseEvent) {
 }
 
 function handleMouseUp() {
-  stopPlaying()
+  if (mouseHeld) {
+    mouseHeld = false
+    stopPlaying()
+  }
 }
 
 function handleTouchStart(e: TouchEvent) {
@@ -384,6 +389,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  stopPlaying()
   document.removeEventListener('mouseup', handleMouseUp)
   themeObserver?.disconnect()
   themeObserver = null
@@ -413,6 +419,7 @@ onUnmounted(() => {
           @touchstart="handleTouchStart"
           @touchmove="handleTouchMove"
           @touchend="handleTouchEnd"
+          @touchcancel="handleTouchEnd"
           @keydown="handleKeyDown"
           @keyup="handleKeyUp"
           @blur="stopPlaying"

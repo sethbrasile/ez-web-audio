@@ -9,7 +9,8 @@ const loading = ref(false)
 const error = ref('')
 const activeNotes = ref(new Set<string>())
 
-const { instance: font, load: loadFont } = useFont()
+let unmounted = false
+const { instance: font, load: loadFont, reset: resetFont } = useFont()
 
 async function initFont() {
   if (initialized.value)
@@ -33,11 +34,14 @@ async function initFont() {
 }
 
 async function playNote(note: string) {
+  activeNotes.value.add(note)
   // Initialize on first interaction
   if (!initialized.value) {
     await initFont()
-    if (!initialized.value)
+    if (!initialized.value || unmounted) {
+      activeNotes.value.delete(note)
       return
+    }
   }
 
   try {
@@ -45,10 +49,9 @@ async function playNote(note: string) {
     // PianoKeyboard emits note names using flat notation (Db, Eb, Gb, Ab, Bb)
     // which matches the library's frequencyMap structure
     font.value?.play(note)
-
-    activeNotes.value.add(note)
   }
   catch (e) {
+    activeNotes.value.delete(note)
     error.value = e instanceof Error ? e.message : 'Failed to play note'
   }
 }
@@ -60,28 +63,9 @@ function stopNote(note: string) {
 }
 
 onUnmounted(() => {
-  // Cleanup
-  try {
-    if (font.value) {
-      // Stop any currently playing notes before disposing
-      for (const note of font.value.notes) {
-        if (note.isPlaying) {
-          try {
-            note.stop()
-          }
-          catch {}
-        }
-      }
-      // Release every note's audio node graph — a full soundfont can hold
-      // dozens of SampledNotes (1.4MB font), so without this the whole
-      // buffer + node graph leaks on unmount.
-      font.value.dispose()
-    }
-    activeNotes.value.clear()
-  }
-  catch (e) {
-    // Ignore cleanup errors
-  }
+  unmounted = true
+  resetFont()
+  activeNotes.value.clear()
 })
 </script>
 
@@ -121,6 +105,7 @@ onUnmounted(() => {
 /* Overlays the (disabled) keyboard instead of pushing it down — no layout shift. */
 .loading-shimmer {
   position: absolute;
+  pointer-events: none;
   inset: 0;
   z-index: 2;
   display: flex;

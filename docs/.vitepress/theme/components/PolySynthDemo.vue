@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { StealStrategy, VoiceHandle } from 'ez-web-audio'
-import { useCleanup, usePolySynth } from '@ez-web-audio/vue'
+import { usePolySynth } from '@ez-web-audio/vue'
 import { frequencyMap } from 'ez-web-audio'
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { onUnmounted, ref, watch } from 'vue'
 import DemoFrame from './kit/DemoFrame.vue'
 import ParameterSlider from './kit/ParameterSlider.vue'
 import VolumeWarning from './kit/VolumeWarning.vue'
@@ -51,7 +51,9 @@ const strategyOptions = [
   { value: 'quietest' as StealStrategy, label: 'Quietest' },
 ]
 
-const cleanup = useCleanup()
+const presses = new Map<string, symbol>()
+let creating: Promise<void> | null = null
+let unmounted = false
 const { instance: synth, load: loadSynth, reset: resetSynth } = usePolySynth()
 
 const voiceHandles = new Map<string, VoiceHandle>()
@@ -71,28 +73,34 @@ async function recreateSynth(showMessage = false) {
     recreateTimeout = setTimeout(() => { recreateMessage.value = '' }, 1800)
   }
 
-  // Dispose old synth
-  if (synth.value) {
-    synth.value.stopAll()
-    synth.value.dispose()
-  }
   resetSynth()
   voiceHandles.clear()
   activeNotes.value = new Set()
 
   // Create new synth with current settings
-  const s = cleanup.register(await loadSynth({
+  synthDirty.value = false
+  const s = await loadSynth({
     maxVoices: maxVoices.value,
     stealStrategy: stealStrategy.value,
     type: waveType.value,
     envelope: { ...envelope.value },
-  }))
+  })
+  if (unmounted)
+    return
   s.changeGainTo(0.3)
   s.on('voicestolen', handleVoiceStolen)
-  synthDirty.value = false
 
   // Start polling voice count now that we have a synth (L9)
   startPolling()
+}
+
+function ensureSynth(showMessage = false): Promise<void> {
+  if (!creating) {
+    creating = recreateSynth(showMessage).finally(() => {
+      creating = null
+    })
+  }
+  return creating
 }
 
 function handleVoiceStolen() {
@@ -115,10 +123,12 @@ async function handleNoteOn(note: string) {
   try {
     error.value = ''
 
-    if (!synth.value || synthDirty.value) {
-      await recreateSynth()
-    }
-    if (!synth.value)
+    handleNoteOff(note)
+    const press = Symbol(note)
+    presses.set(note, press)
+    if (!synth.value || synthDirty.value || creating)
+      await ensureSynth()
+    if (presses.get(note) !== press || !synth.value)
       return
 
     const frequency = frequencyMap[note as keyof typeof frequencyMap]
@@ -130,12 +140,15 @@ async function handleNoteOn(note: string) {
     activeNotes.value.add(note)
   }
   catch (e) {
+    if (unmounted)
+      return
     error.value = e instanceof Error ? e.message : 'Failed to play note'
     console.error('Error playing note:', e)
   }
 }
 
 function handleNoteOff(note: string) {
+  presses.delete(note)
   const handle = voiceHandles.get(note)
   if (handle?.active) {
     handle.stop()
@@ -154,8 +167,13 @@ watch([waveType, envelope], () => {
 
 // Recreate immediately on structural changes (maxVoices/stealStrategy) — with message (M5)
 watch([maxVoices, stealStrategy], () => {
-  if (synth.value)
-    recreateSynth(true)
+  synthDirty.value = true
+  if (synth.value) {
+    ensureSynth(true).catch((e) => {
+      if (!unmounted)
+        error.value = e instanceof Error ? e.message : 'Failed to configure synthesizer'
+    })
+  }
 })
 
 // L9: RAF voice count poll — only runs when synth is active
@@ -188,10 +206,10 @@ function pollVoiceCount() {
   }
 }
 
-// Do NOT start polling on mount — only when synth is created (L9)
-onMounted(() => {})
-
 onUnmounted(() => {
+  unmounted = true
+  presses.clear()
+  resetSynth()
   stopPolling()
   if (stealTimeout) {
     clearTimeout(stealTimeout)
