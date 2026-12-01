@@ -10,7 +10,7 @@ import withinRange from './utils/within-range'
  *
  * Track extends {@link Sound} with playback position awareness. Use Track for longer
  * audio files where users need to pause, resume, or seek to specific positions.
- * Each Track can only play once at a time (unlike Sound which allows overlap).
+ * Each Track has one playback position.
  *
  * @example
  * ```typescript

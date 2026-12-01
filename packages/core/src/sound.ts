@@ -8,8 +8,8 @@ import { SoundController } from './controllers/sound-controller'
 /**
  * One-shot audio playback from an AudioBuffer.
  *
- * Sound is the core class for playing audio files. Each `.play()` call creates
- * a new AudioBufferSourceNode, allowing simultaneous overlapping playback.
+ * Calling `.play()` on a playing Sound retriggers the clip with a short release
+ * on the previous source. Separate Sound instances can play the same clip concurrently.
  * Use {@link Track} instead if you need pause/resume/seek functionality.
  *
  * Sound extends {@link BaseSound} and inherits all audio parameter controls

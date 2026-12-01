@@ -403,8 +403,8 @@ async function resolveSound(input: AudioInput, audioContext?: AudioContext): Pro
 /**
  * Create a Sound from an audio file URL, ArrayBuffer, Blob, or File.
  *
- * Sound is for one-shot audio playback (sound effects, UI sounds). Each call to
- * `.play()` creates a new audio source, allowing overlapping playback.
+ * Sound plays one-shot effects and UI cues. Retriggering the same instance
+ * fades out its previous hit. Create separate instances to overlap complete hits.
  * Use {@link createTrack} instead for music with pause/resume/seek.
  *
  * @param input - URL string, ArrayBuffer, Blob, or File containing audio data

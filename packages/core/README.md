@@ -23,11 +23,9 @@ import { createSound } from 'ez-web-audio'
 
 const click = await createSound('click.mp3')
 click.play()
-
-// Sounds can overlap — each play creates a new source
-click.play()
-click.play()
 ```
+
+Calling `play()` again retriggers the clip. To let two hits overlap, play them on separate `Sound` instances.
 
 ### Music Track with Controls
 
@@ -65,7 +63,7 @@ setTimeout(() => synth.stop(), 1000)
 
 ## Features
 
-- Sound playback (one-shot sounds with overlap support)
+- One-shot sound effects
 - Music tracks (pause, resume, seek, position tracking)
 - Synthesizer (oscillators with sine/square/sawtooth/triangle waves)
 - ADSR envelopes (attack, decay, sustain, release)
