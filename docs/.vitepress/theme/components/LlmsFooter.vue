@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { withBase } from 'vitepress'
+
+// The production build knows the download size after llms-full.txt is written.
+const size = import.meta.env.SSR ? '__LLMS_FULL_SIZE__' : document.documentElement.dataset.llmsFullSize
 </script>
 
 <template>
@@ -7,7 +10,7 @@ import { withBase } from 'vitepress'
     AI assistants: full documentation available at
     <a :href="withBase('/llms.txt')">/llms.txt</a> (index) and
     <a :href="withBase('/llms-full.txt')">/llms-full.txt</a>
-    (__LLMS_FULL_SIZE__, complete).
+    ({{ size ? `${size}, ` : '' }}complete).
   </div>
 </template>
 
