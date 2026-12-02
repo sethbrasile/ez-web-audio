@@ -9,6 +9,8 @@ PolySynth manages a pool of oscillator voices, letting you play multiple notes s
 
 ## Basic Usage
 
+<!-- typecheck -->
+
 ```typescript
 import { createPolySynth } from 'ez-web-audio'
 
@@ -70,6 +72,8 @@ const synth = await createPolySynth({
 
 Configure filters at creation time, add effects after:
 
+<!-- typecheck -->
+
 ```typescript
 import { createPolySynth, createReverb } from 'ez-web-audio'
 
@@ -79,7 +83,7 @@ const synth = await createPolySynth({
   envelope: { attack: 0.01, decay: 0.2, sustain: 0.3, release: 0.5 }
 })
 
-const reverb = createReverb({ decay: 2.0, wet: 0.3 })
+const reverb = createReverb({ decay: 2.0, mix: 0.3 })
 synth.addEffect(reverb)
 ```
 

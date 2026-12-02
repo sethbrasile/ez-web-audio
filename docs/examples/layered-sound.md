@@ -19,6 +19,8 @@ EZ Web Audio provides two ways to play multiple sounds at exactly the same momen
 
 The simplest way to play multiple sounds at the same time:
 
+<!-- typecheck -->
+
 ```typescript
 import { createSound, playTogether } from 'ez-web-audio'
 
@@ -47,6 +49,8 @@ Play multiple sounds simultaneously using playTogether() for perfectly synchroni
 ## LayeredSound
 
 When you need ongoing control over a group of synchronized sounds — master volume, panning, per-layer mixing — use `LayeredSound`:
+
+<!-- typecheck -->
 
 ```typescript
 import { createLayeredSound, createSound } from 'ez-web-audio'
@@ -168,8 +172,8 @@ await playTogether([kick, snare, hihat])
 
 ```typescript
 const layered = await createLayeredSound([bass, melody, synth])
-layered.setGain(0.75)
-layered.setPan(-0.2)
+layered.changeGainTo(0.75)
+layered.changePanTo(-0.2)
 await layered.play()
 // ... later
 await layered.stop()

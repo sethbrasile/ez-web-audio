@@ -1,4 +1,4 @@
-import { getMasterDestination } from './audio-context'
+import { getDefaultDestination } from './audio-context'
 import { ValidationError } from './errors'
 
 /**
@@ -324,7 +324,7 @@ export class AudioSprite {
     // Connect to destination. Honor a global master bus if one is set (same
     // pattern as base-sound.ts, layered-sound.ts, poly-synth.ts, and
     // grain-player.ts) so sprites don't escape a shared limiter/mute (H8).
-    currentNode.connect(getMasterDestination() ?? this.audioContext.destination)
+    currentNode.connect(getDefaultDestination(this.audioContext))
 
     // Calculate offset and duration
     const offset = sprite.start

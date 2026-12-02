@@ -12,6 +12,10 @@ All three use `useCleanup().register(...)` so audio instances are stopped and di
 
 ## Running
 
+To play the example before version 0.2.0 is on npm, run `pnpm install --frozen-lockfile` and `pnpm dev` from the repository root. Open the React Integration example in the docs.
+
+For a standalone copy after the packages are published:
+
 ```bash
 npm install
 npm run dev
@@ -21,6 +25,5 @@ Then open the printed local URL and click a button — that first click both loa
 
 ## Notes
 
-- This example pins **published** versions of `ez-web-audio` and `@ez-web-audio/react` (not the `workspace:*` protocol used inside the monorepo), so it can be installed standalone from npm — including by embeds like StackBlitz.
-- It lives outside the pnpm workspace (`pnpm-workspace.yaml` only includes `packages/*`) and is **not** part of the root build/test/lint pipeline. Use `npm`, not `pnpm`, inside this directory.
-- The click sound is loaded from an absolute URL (`sethbrasile.github.io/ez-web-audio/audio/click.mp3`) since this app doesn't ship its own audio assets.
+- The standalone app requests the core and React packages from npm. The docs build uses the same entry point with the workspace packages.
+- The standalone app loads the click sample from the hosted docs. The embedded example uses the copy served alongside it.

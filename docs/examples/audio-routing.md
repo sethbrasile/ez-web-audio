@@ -1,6 +1,6 @@
 ---
 title: Audio Routing and Effects Chain - Custom Signal Processing
-description: Route audio through custom effect chains with gain, filters, and distortion. Visualize the signal path from source through effects to output.
+description: Route a sine oscillator through a native WaveShaperNode. Adjust distortion and wet/dry mix, bypass the effect, and connect external processors.
 ---
 
 <script setup>
@@ -9,11 +9,11 @@ import SignalFlow from '../.vitepress/theme/components/kit/SignalFlow.vue'
 
 # Audio Routing & Custom Effects
 
-Learn how to integrate custom Web Audio effects into your signal chain using the adapter pattern.
+Press **Play Oscillator** to hear a clean 200 Hz sine wave, then **Add Distortion**. Turn up the amount to add harmonics. Use the wet/dry mix to blend them with the original tone, or bypass the effect to compare the two.
 
 <SignalFlow :nodes="[
   { label: 'SRC', color: 'var(--ewa-accent)' },
-  { label: 'FILTERS' },
+  { label: 'EFFECTS' },
   { label: 'GAIN' },
   { label: 'PAN' },
   { label: 'OUT' },
@@ -27,214 +27,94 @@ Learn how to integrate custom Web Audio effects into your signal chain using the
 
 <llm-only>
 
-Audio routing demo with distortion effect: toggle distortion on/off, adjust distortion amount, and hear the effect on a loaded audio sample.
+A 200 Hz sine oscillator plays through a switchable WaveShaper. Adjust the distortion curve and the wet/dry mix, or bypass the effect.
 
 </llm-only>
 
-### Replicating This Demo
+## Wrap a native effect
 
-The demo above creates an oscillator, wraps a WaveShaper as an effect, and wires sliders to update parameters in real-time:
+Add this button and its click handler to your page to hear a two-second comparison. The first second is dry. Halfway through, the Waveshaper mix rises to 70%. The curve maps each input sample to an output level. A steeper slope near zero gives the sine wave more high-frequency content.
+
+```html
+<button id="compare-distortion">Compare dry and distorted</button>
+```
+
+<!-- typecheck -->
 
 ```typescript
 import { createOscillator, getAudioContext, wrapEffect } from 'ez-web-audio'
 
-const osc = await createOscillator({ frequency: 200, type: 'sine' })
-osc.changeGainTo(0.3)
-osc.play()
-
-// Create and wrap a WaveShaper distortion effect
-const ctx = await getAudioContext()
-const distNode = ctx.createWaveShaper()
-distNode.curve = makeDistortionCurve(400)
-distNode.oversample = '4x'
-
-const effect = wrapEffect(distNode)
-effect.mix = 0.7
-osc.addEffect(effect)
-
-// Wire sliders to effect parameters
-amountSlider.addEventListener('input', (e) => {
-  // Update the underlying WaveShaper curve
-  distNode.curve = makeDistortionCurve(Number(e.target.value))
-})
-
-mixSlider.addEventListener('input', (e) => {
-  effect.mix = Number(e.target.value) // 0 = dry, 1 = wet
-})
-
-bypassCheckbox.addEventListener('change', (e) => {
-  effect.bypass = e.target.checked // Routes audio around the effect
-})
-
-// Dynamically remove the effect
-osc.removeEffect(effect) // Signal chain reconnects automatically
-```
-
-The key pattern: `wrapEffect()` gives any AudioNode a consistent interface with `mix` and `bypass` properties. Update `mix` and `bypass` directly — changes apply immediately. For the underlying node's own parameters (like WaveShaper's `curve`), access it via `effect.effect`.
-
-## How Effects Work
-
-Every sound in ez-web-audio has a signal chain:
-
-```
-Source → [Effects] → Gain → Pan → Destination
-```
-
-The **`wrapEffect()`** function is an adapter that makes any Web Audio `AudioNode` work with ez-web-audio's effect system. It handles routing, gain mixing, and bypass switching automatically.
-
-### The Adapter Pattern
-
-Web Audio nodes have `input` and `output` points. The `wrapEffect()` function wraps any node with a consistent interface:
-
-```typescript
-interface Effect {
-  input: AudioNode // Connect audio to this
-  output: AudioNode // Connect this to next node
-  bypass: boolean // true = route around effect
-  mix: number // 0-1, wet/dry balance
-}
-```
-
-This means you can use **any** Web Audio effect — built-in or from a library — with the same API.
-
-## Basic Effect Integration
-
-Here's how to add a WaveShaper distortion effect:
-
-```typescript
-import { createOscillator, getAudioContext, wrapEffect } from 'ez-web-audio'
-
-// Create audio source
-const oscillator = await createOscillator({ frequency: 200, type: 'sawtooth' })
-
-// Get the AudioContext
-const ctx = await getAudioContext()
-
-// Create a WaveShaper node for distortion
-const distortionNode = ctx.createWaveShaper()
-distortionNode.curve = makeDistortionCurve(400)
-distortionNode.oversample = '4x'
-
-// Wrap it with ez-web-audio's effect interface
-const effect = wrapEffect(distortionNode)
-effect.mix = 0.7 // 70% wet, 30% dry
-
-// Add to the signal chain
-oscillator.addEffect(effect)
-
-// Start playback
-oscillator.play()
-```
-
-### Creating a Distortion Curve
-
-The WaveShaper distortion curve is a mathematical function that shapes the waveform:
-
-```typescript
-function makeDistortionCurve(amount: number): Float32Array {
-  const samples = 44100
-  const curve = new Float32Array(samples)
-  const deg = Math.PI / 180
-
-  for (let i = 0; i < samples; i++) {
-    const x = (i * 2) / samples - 1
-    curve[i] = ((3 + amount) * x * 20 * deg) / (Math.PI + amount * Math.abs(x))
+const button = document.querySelector<HTMLButtonElement>('#compare-distortion')!
+button.onclick = async () => {
+  button.disabled = true
+  try {
+    const ctx = await getAudioContext()
+    const osc = await createOscillator(ctx, { frequency: 200, type: 'sine', gain: 0.2 })
+    try {
+      const shaper = ctx.createWaveShaper()
+      const amount = 400
+      shaper.curve = Float32Array.from({ length: 4097 }, (_, i) => {
+        const x = i / 2048 - 1
+        return ((3 + amount) * x * 20 * Math.PI / 180) / (Math.PI + amount * Math.abs(x))
+      })
+      shaper.oversample = '4x'
+      const effect = wrapEffect(ctx, shaper)
+      effect.mix = 0
+      osc.addEffect(effect)
+      await osc.play()
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      effect.mix = 0.7
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      await osc.fadeOut(0.04)
+    }
+    finally {
+      osc.dispose()
+    }
   }
-
-  return curve
+  finally {
+    button.disabled = false
+  }
 }
 ```
 
-Higher `amount` values create more aggressive distortion by applying a steeper transfer function.
+In a slider handler, assign a new curve to `shaper.curve` to change the distortion amount. Set `effect.mix` between 0 (dry) and 1 (fully processed). Switching `effect.bypass` to `true` temporarily routes around the effect and preserves the mix setting for the next comparison.
 
-## Mix and Bypass Controls
+## Signal flow and cleanup
 
-Every wrapped effect has built-in wet/dry mixing and bypass:
+A Sound or Oscillator routes its source through the effects in insertion order, then through gain and pan to its destination. `wrapEffect(ctx, node)` adds a dry path around the processor and a wet path through it. Build the source and processor with the same AudioContext.
 
-```typescript
-// Adjust wet/dry balance (0 = dry only, 1 = wet only)
-effect.mix = 0.5 // 50/50 blend
+Disposing the source also disposes its attached effects. To remove a processor during playback, call `osc.removeEffect(effect)`. You can then attach the same effect elsewhere, or call `effect.dispose()` to release it.
 
-// Bypass the effect entirely (routes audio around it)
-effect.bypass = true
+## Other processors
 
-// Re-enable
-effect.bypass = false
-```
+### Impulse-response reverb
 
-This makes it easy to implement A/B comparison and effect intensity controls.
+Supply your own impulse-response recording and pass its URL to `await createReverb(ctx, impulseUrl, { mix: 0.3 })` in a playback handler. Attach the returned reverb with `sound.addEffect(reverb)`. For reverb without a recording, use `createReverb(ctx, { decay: 2, mix: 0.3 })`.
 
-## Removing Effects
+### Delay with feedback
 
-Effects can be dynamically added and removed:
+`createDelay(ctx, { time: 0.5, feedback: 0.4, mix: 0.3 })` returns an effect you can add to the same chain. The first echo arrives half a second after the dry signal. Feedback routes some of that echo back into the delay for further repeats.
 
-```typescript
-// Add effect
-oscillator.addEffect(effect)
+### External libraries
 
-// Remove effect
-oscillator.removeEffect(effect)
-```
+An external processor needs a Web Audio input that can receive the signal and a way to connect its output. A native processing node such as a WaveShaper supplies both. A library can also expose an `input` AudioNode and a `connect(destination)` method.
 
-The signal chain automatically reconnects when effects are removed.
+For example, install Tuna.js separately to use its chorus. The following JavaScript belongs inside your playback handler after you have created `sound` and obtained its `ctx`. Import Tuna and `wrapEffect` at module scope. [Tuna.js](https://github.com/Theodeus/tuna)
 
-## Beyond Distortion
-
-The adapter pattern works with **any** Web Audio node:
-
-### Reverb (ConvolverNode)
-
-```typescript
-const convolver = ctx.createConvolver()
-convolver.buffer = await loadImpulseResponse('/audio/hall-reverb.wav')
-const reverb = wrapEffect(convolver)
-reverb.mix = 0.3
-sound.addEffect(reverb)
-```
-
-### Delay (DelayNode + Feedback)
-
-```typescript
-const delay = ctx.createDelay()
-delay.delayTime.value = 0.5
-
-const feedback = ctx.createGain()
-feedback.gain.value = 0.4
-
-// Connect delay output to feedback, feedback to delay input
-delay.connect(feedback)
-feedback.connect(delay)
-
-const delayEffect = wrapEffect(delay)
-sound.addEffect(delayEffect)
-```
-
-### Third-Party Effect Libraries
-
-You can also integrate external effect libraries like [Tuna.js](https://github.com/Theodeus/tuna):
-
-```typescript
+```javascript
+// Module imports
+import { wrapEffect } from 'ez-web-audio'
 import Tuna from 'tunajs'
 
-const tuna = new Tuna(ctx)
-const chorus = new tuna.Chorus({
-  rate: 1.5,
-  feedback: 0.2,
-  delay: 0.0045
-})
-
-const chorusEffect = wrapEffect(chorus)
-sound.addEffect(chorusEffect)
+function addChorus(ctx, sound) {
+  const tuna = new Tuna(ctx)
+  const chorus = new tuna.Chorus({ rate: 1.5, feedback: 0.2, delay: 0.0045 })
+  const effect = wrapEffect(ctx, chorus)
+  effect.mix = 0.5
+  sound.addEffect(effect)
+  return chorus // Keep the original object to change its rate while playing.
+}
 ```
-
-## API Used
-
-- **`wrapEffect(node)`** — Wrap any AudioNode with ez-web-audio's effect interface
-- **`sound.addEffect(effect)`** — Add effect to signal chain
-- **`sound.removeEffect(effect)`** — Remove effect from signal chain
-- **`effect.bypass`** — Boolean to bypass effect
-- **`effect.mix`** — Number (0-1) for wet/dry balance
-- **`getAudioContext()`** — Get the global AudioContext
 
 ## Next Steps
 

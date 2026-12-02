@@ -7,6 +7,10 @@ description: "Try interactive web audio demos: drum machines, synthesizers, pian
 
 Try EZ Web Audio features directly in your browser. Each example demonstrates core library features through interactive demos you can play with immediately.
 
+## [Groovebox](/examples/groovebox)
+
+Program two bars of drums and bass, add an arpeggio, and share the pattern by URL.
+
 ## Audio Files
 
 ### [Basic Playback](/examples/basic-playback)

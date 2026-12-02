@@ -27,6 +27,8 @@ yarn add ez-web-audio
 
 Play a sound file with just a few lines of code:
 
+<!-- typecheck -->
+
 ```typescript
 import { createSound } from 'ez-web-audio'
 
@@ -74,10 +76,12 @@ the context on a loading screen), you can call `initAudio()`. The same
 AudioContext is shared across the entire library — calling `initAudio()`
 early just ensures it's ready before any sound is created.
 
+<!-- typecheck -->
+
 ```typescript
 import { createSound, initAudio } from 'ez-web-audio'
 
-button.addEventListener('click', async () => {
+document.querySelector('button')?.addEventListener('click', async () => {
   await initAudio() // Optional — for explicit control
   const sound = await createSound('/sounds/click.mp3')
   sound.play()
@@ -89,18 +93,23 @@ button.addEventListener('click', async () => {
 
 For longer audio files with pause/resume:
 
+<!-- typecheck -->
+
 ```typescript
 import { createTrack } from 'ez-web-audio'
 
-button.addEventListener('click', async () => {
-  const track = await createTrack('/music/song.mp3')
-  track.play()
-
-  // Control playback
-  pauseBtn.onclick = () => track.pause()
-  resumeBtn.onclick = () => track.resume()
-  seekBtn.onclick = () => track.seek(30).as('seconds') // Jump to 30 seconds
+let loading: ReturnType<typeof createTrack> | undefined
+document.querySelector('#play')?.addEventListener('click', async () => {
+  loading ??= createTrack('/music/song.mp3').catch((error) => {
+    loading = undefined
+    throw error
+  })
+  const track = await loading
+  await track.play()
 })
+document.querySelector('#pause')?.addEventListener('click', () => loading?.then(track => track.pause()))
+document.querySelector('#resume')?.addEventListener('click', () => loading?.then(track => track.resume()))
+document.querySelector('#seek')?.addEventListener('click', () => loading?.then(track => track.seek(30).as('seconds')))
 ```
 
 ### Sound vs Track
@@ -108,7 +117,7 @@ button.addEventListener('click', async () => {
 | Feature | Sound | Track |
 |---------|-------|-------|
 | Use case | Short sounds (clicks, effects) | Music, long audio |
-| Overlap | Multiple plays overlap | One play at a time |
+| Overlap | Use a separate Sound for each overlapping hit | One playback per Track |
 | Pause/Resume | No | Yes |
 | Seek | No | Yes |
 | Position tracking | No | Yes |
@@ -117,10 +126,12 @@ button.addEventListener('click', async () => {
 
 Create sounds from scratch with oscillators:
 
+<!-- typecheck -->
+
 ```typescript
 import { createOscillator } from 'ez-web-audio'
 
-button.addEventListener('click', async () => {
+document.querySelector('button')?.addEventListener('click', async () => {
   const synth = await createOscillator({
     frequency: 440, // A4 note
     type: 'sine' // sine, square, sawtooth, or triangle
@@ -187,6 +198,8 @@ sound.play() // Starts silent, fades in
 
 Apply effects like filters to shape your sound:
 
+<!-- typecheck -->
+
 ```typescript
 import { createFilterEffect, createSound } from 'ez-web-audio'
 
@@ -206,14 +219,16 @@ sound.play() // Sound plays through the filter
 
 EZ Web Audio includes five built-in effects that work with any sound:
 
+<!-- typecheck -->
+
 ```typescript
 import { createDelay, createReverb, createSound } from 'ez-web-audio'
 
 const guitar = await createSound('/sounds/guitar.mp3')
 
 // Add delay and reverb
-const delay = createDelay({ time: 0.3, feedback: 0.4, wet: 0.3 })
-const reverb = createReverb({ decay: 2.0, wet: 0.2 })
+const delay = createDelay({ time: 0.3, feedback: 0.4, mix: 0.3 })
+const reverb = createReverb({ decay: 2.0, mix: 0.2 })
 
 guitar.addEffect(delay)
 guitar.addEffect(reverb)
@@ -225,6 +240,8 @@ Available effects: `createDelay`, `createReverb`, `createDistortion`, `createCom
 ## Polyphonic Synth
 
 Play multiple notes simultaneously with PolySynth:
+
+<!-- typecheck -->
 
 ```typescript
 import { createPolySynth } from 'ez-web-audio'
@@ -245,6 +262,8 @@ synth.play({ frequency: 392.0 }) // G4
 
 Sync multiple BeatTracks to a shared clock:
 
+<!-- typecheck -->
+
 ```typescript
 import { createBeatTrack, createTransport } from 'ez-web-audio'
 
@@ -264,15 +283,18 @@ transport.start() // Both tracks play in sync
 
 Schedule callbacks at musical time divisions with Sequence:
 
+<!-- typecheck -->
+
 ```typescript
-import { createSequence, createSound, createTransport } from 'ez-web-audio'
+import { createSequence, createSound, createTransport, Sound } from 'ez-web-audio'
 
 const transport = await createTransport({ bpm: 120 })
-const bell = await createSound('/sounds/bell.mp3')
+const firstBell = await createSound('/sounds/bell.mp3')
+const secondBell = new Sound(firstBell.audioContext, firstBell.audioBuffer)
 
 const seq = createSequence(transport, { length: '2m', loop: true })
-seq.at('1:1:0', () => bell.play()) // Beat 1 of bar 1
-seq.at('2:1:0', () => bell.play()) // Beat 1 of bar 2
+seq.at('1:1:0', time => firstBell.playAt(time))
+seq.at('2:1:0', time => secondBell.playAt(time))
 
 transport.start()
 ```
@@ -280,6 +302,8 @@ transport.start()
 ## Preloading Audio
 
 For responsive applications, preload audio files before they're needed:
+
+<!-- typecheck -->
 
 ```typescript
 import { createSound, isPreloaded, preload } from 'ez-web-audio'
@@ -298,6 +322,8 @@ if (isPreloaded('/sounds/click.mp3')) {
 
 Load multiple sounds at once with progress tracking:
 
+<!-- typecheck -->
+
 ```typescript
 import { createSounds } from 'ez-web-audio'
 
@@ -311,42 +337,46 @@ const sounds = await createSounds(
 
 Here's a complete example combining multiple features:
 
+<!-- typecheck -->
+
 ```typescript
 import { createDelay, createOscillator, createSound, createTrack } from 'ez-web-audio'
 
-// Wait for user interaction
-document.getElementById('start')?.addEventListener('click', async () => {
-  // Sound effect for UI feedback
-  const click = await createSound('/sounds/click.mp3')
-  click.changeGainTo(0.5)
+const start = document.querySelector<HTMLButtonElement>('#start')!
+start.onclick = async () => {
+  start.disabled = true
+  const resources: { dispose: () => void }[] = []
+  try {
+    const click = await createSound('/sounds/click.mp3')
+    resources.push(click)
+    click.changeGainTo(0.5)
 
-  // Background music with delay effect
-  const music = await createTrack('/music/background.mp3')
-  music.changeGainTo(0.3)
-  const delay = createDelay({ time: 0.25, feedback: 0.3, wet: 0.15 })
-  music.addEffect(delay)
-  music.play()
+    const music = await createTrack('/music/background.mp3')
+    resources.push(music)
+    music.changeGainTo(0.3)
+    music.addEffect(createDelay({ time: 0.25, feedback: 0.3, mix: 0.15 }))
 
-  // Synthesized notification sound
-  const notification = await createOscillator({
-    frequency: 880,
-    type: 'sine',
-    envelope: { attack: 0.01, decay: 0.1, sustain: 0, release: 0.1 }
-  })
+    const notification = await createOscillator({
+      frequency: 880,
+      type: 'sine',
+      envelope: { attack: 0.01, decay: 0.1, sustain: 0, release: 0.1 }
+    })
+    resources.push(notification)
+    await music.play()
 
-  // Wire up UI
-  document.querySelectorAll('button').forEach((btn) => {
-    btn.addEventListener('click', () => click.play())
-  })
-
-  document.getElementById('notify')?.addEventListener('click', () => {
-    notification.play()
-    notification.stop()
-  })
-
-  document.getElementById('pause')?.addEventListener('click', () => music.pause())
-  document.getElementById('resume')?.addEventListener('click', () => music.resume())
-})
+    document.querySelectorAll('button').forEach((btn) => {
+      btn.addEventListener('click', () => click.play())
+    })
+    document.getElementById('notify')?.addEventListener('click', () => notification.playFor(0.2))
+    document.getElementById('pause')?.addEventListener('click', () => music.pause())
+    document.getElementById('resume')?.addEventListener('click', () => music.resume())
+  }
+  catch (error) {
+    for (const resource of resources) resource.dispose()
+    start.disabled = false
+    console.error('Could not start audio', error)
+  }
+}
 ```
 
 ## Next Steps

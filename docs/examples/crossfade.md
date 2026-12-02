@@ -33,6 +33,8 @@ Crossfade between two audio tracks using equal-power curves. Adjustable crossfad
 
 Load two tracks and call `crossfade()` to transition between them:
 
+<!-- typecheck -->
+
 ```typescript
 import { createTrack, crossfade } from 'ez-web-audio'
 

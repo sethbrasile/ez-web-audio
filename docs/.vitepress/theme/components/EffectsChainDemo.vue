@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { CompressorEffect, DelayEffect, Effect, EQEffect, Oscillator, ReverbEffect, Track } from 'ez-web-audio'
-import { createCompressor, createDelay, createEQ, createOscillator, createReverb, createTrack } from 'ez-web-audio'
+import type { CompressorEffect, DelayEffect, Effect, EQEffect, ReverbEffect, Sequence, Track } from 'ez-web-audio'
+import { createCompressor, createDelay, createEQ, createOscillator, createReverb, createSequence, createTrack, Oscillator, Transport, wrapEffect } from 'ez-web-audio'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import DemoFrame from './kit/DemoFrame.vue'
 import ParameterSlider from './kit/ParameterSlider.vue'
@@ -38,68 +38,46 @@ interface EffectSlot {
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
-const initialized = ref(false)
 const playing = ref(false)
 const loading = ref(false)
 const error = ref('')
 const statusMessage = ref('Click Play to start')
 
-// Which source feeds the chain — a plucked synth pattern (default), a held
-// oscillator drone, or a looping audio file.
-//
-// gate-2 (ez-audio-5w9): the drone used to be the default source, but a
-// continuous tone gives delay nothing to echo, the compressor nothing to
-// squash, and EQ/reverb nothing percussive to shape — the whole point of
-// this demo. A retriggered pattern has real transients, so it's the
-// default now; the drone remains selectable for comparison.
 const sourceType = ref<SourceType>('pattern')
-
-// Pattern source: a short A-minor-7 arpeggio (A3, C4, E4, G4) retriggered
-// on an eighth-note grid at 120 BPM (250ms/note). Each hit is a single
-// Oscillator instance retriggered via update('frequency') + play() — the
-// documented step-sequencing idiom (setup() re-applies the persisted
-// frequency to a fresh OscillatorNode on every play(), so no raw node
-// manipulation is needed).
-//
-// Pluck shape uses onPlaySet('gain') (attack ramp up, decay ramp back to 0)
-// rather than the `envelope` constructor option: Envelope.applyTo() always
-// ramps to an absolute peak of 1.0 regardless of the oscillator's configured
-// gain (library gap — see final report), which blew through the demo's
-// safety limiter once the delay/reverb tails started stacking. onPlaySet
-// writes the raw gain value we choose, so PATTERN_PEAK_GAIN is the true
-// ceiling.
-const PATTERN_NOTES = [220.00, 261.63, 329.63, 392.00]
-const PATTERN_STEP_MS = 250
-const PATTERN_PEAK_GAIN = 0.09
-// Per-step accents (strong / weak / medium / weak): the level variation is
-// what gives the compressor real dynamics to squash — a uniform-velocity
-// pattern would leave it with nothing to do.
+const PATTERN_NOTES = [220, 261.63, 329.63, 392]
 const PATTERN_ACCENTS = [1, 0.55, 0.8, 0.55]
+const PATTERN_PEAK_GAIN = 0.09
 const PATTERN_ATTACK = 0.003
 const PATTERN_DECAY = 0.15
-let patternStep = 0
-let patternIntervalId: ReturnType<typeof setInterval> | null = null
-// Guards against setInterval jitter under CPU load (e.g. many demos'
-// AudioContexts running in the same page during the E2E suite): if two
-// ticks land close together, retriggering twice stacks two attacks' worth
-// of delay/reverb energy and can push the shared safety limiter past its
-// ceiling. Refuse a retrigger inside the previous note's attack+decay.
-let lastPatternTriggerAt = 0
 
-// Retrigger the pattern oscillator on a new pitch with a clean pluck
-// envelope. Schedules are consumed on each play() (per onPlaySet's
-// contract), so this must be called before every note, not just the first.
-function triggerPatternNote(osc: Oscillator, frequency: number, accent = 1): void {
-  const now = performance.now()
-  if (now - lastPatternTriggerAt < (PATTERN_ATTACK + PATTERN_DECAY) * 1000)
-    return
-  lastPatternTriggerAt = now
+let pattern: { transport: Transport, sequence: Sequence } | null = null
+let run = 0
 
-  osc.update('frequency').to(frequency).as('ratio')
-  osc.onPlaySet('gain').to(0).at(0)
-  osc.onPlaySet('gain').to(PATTERN_PEAK_GAIN * accent).endingAt(PATTERN_ATTACK, 'linear')
-  osc.onPlaySet('gain').to(0).endingAt(PATTERN_ATTACK + PATTERN_DECAY, 'linear')
-  osc.play()
+// The pluck closes before delay and reverb, so their tails continue in the gaps.
+function preparePattern(osc: Oscillator) {
+  const ctx = osc.audioContext
+  const gate = ctx.createGain()
+  gate.gain.value = 0
+  osc.addEffect(wrapEffect(ctx, gate))
+  const transport = new Transport(ctx, { bpm: 120 })
+  const sequence = createSequence(transport, { length: 2 })
+  // Anchor the first attack after the transport worker is ready. Preserve that
+  // offset for the whole phrase so worker startup cannot shorten its first step.
+  let startOffset: number | undefined
+  PATTERN_NOTES.forEach((frequency, i) => {
+    sequence.at(i / 2, (scheduled) => {
+      const now = ctx.currentTime
+      startOffset ??= Math.max(0, now - scheduled) + 0.01
+      const at = scheduled + startOffset
+      if (at < now)
+        return
+      osc.audioSourceNode.frequency.setValueAtTime(frequency, at)
+      gate.gain.setValueAtTime(0, at)
+      gate.gain.linearRampToValueAtTime(PATTERN_PEAK_GAIN * PATTERN_ACCENTS[i], at + PATTERN_ATTACK)
+      gate.gain.linearRampToValueAtTime(0, at + PATTERN_ATTACK + PATTERN_DECAY)
+    })
+  })
+  return { transport, sequence }
 }
 
 // Chain order — list of effect IDs in signal-flow order
@@ -334,34 +312,33 @@ async function startAudio(): Promise<void> {
   if (loading.value)
     return
 
+  const token = ++run
   try {
     loading.value = true
     error.value = ''
     setStatus('Initializing...')
 
-    initialized.value = true
-
-    if (sourceType.value === 'pattern') {
-      // Plucked lead: sawtooth for bright harmonic content (good EQ material),
-      // tamed with a lowpass so it isn't harsh. The onPlaySet gain schedule
-      // (see triggerPatternNote) shapes a sharp pluck — clean transient for
-      // the delay to echo and the compressor to squash — that decays fully
-      // to silence well before the next 250ms step.
-      source = await createOscillator({
-        frequency: PATTERN_NOTES[0],
-        type: 'sawtooth',
-        lowpass: { frequency: 3000, q: 1 },
-      })
+    const type = sourceType.value
+    const next = type === 'file'
+      ? await createTrack('/ez-web-audio/audio/short-music.mp3')
+      : await createOscillator({
+          frequency: 220,
+          type: 'sawtooth',
+          gain: type === 'oscillator' ? 0.15 : 1,
+          lowpass: type === 'pattern' ? { frequency: 3000, q: 1 } : undefined,
+        })
+    if (token !== run) {
+      next.dispose()
+      return
     }
-    else if (sourceType.value === 'oscillator') {
-      // Oscillator gain kept modest (M23: avoid saturating compressor)
-      source = await createOscillator({ frequency: 220, type: 'sawtooth' })
-      source.update('gain').to(0.15).as('ratio')
+    source = next
+    if (next instanceof Oscillator) {
+      if (type === 'pattern')
+        pattern = preparePattern(next)
     }
     else {
-      source = await createTrack('/ez-web-audio/audio/short-music.mp3')
-      source.update('gain').to(0.8).as('ratio')
-      source.loop = true
+      next.changeGainTo(0.8)
+      next.loop = true
     }
 
     // Create effects in chain order and register them
@@ -405,53 +382,35 @@ async function startAudio(): Promise<void> {
       source.addEffect(effect)
     }
 
-    if (sourceType.value === 'pattern') {
-      // Fire the first note immediately, then retrigger on an eighth-note
-      // interval. Each hit re-schedules its own gain envelope (onPlaySet
-      // schedules are consumed after each play() — see triggerPatternNote).
-      patternStep = 0
-      triggerPatternNote(source as Oscillator, PATTERN_NOTES[0], PATTERN_ACCENTS[0])
-      patternStep = 1
-      patternIntervalId = setInterval(() => {
-        if (!source || sourceType.value !== 'pattern')
-          return
-        const step = patternStep % PATTERN_NOTES.length
-        triggerPatternNote(source as Oscillator, PATTERN_NOTES[step], PATTERN_ACCENTS[step % PATTERN_ACCENTS.length])
-        patternStep++
-      }, PATTERN_STEP_MS)
-    }
-    else {
-      source.play()
-    }
+    await source.play()
+    if (token !== run)
+      return
+    pattern?.transport.start()
 
     playing.value = true
     setStatus('Playing — adjust parameters to hear changes')
   }
   catch (err) {
+    if (token !== run)
+      return
     error.value = err instanceof Error ? err.message : 'Failed to start audio'
-    setStatus('Error starting audio')
     stopAudio()
+    setStatus('Error starting audio')
   }
   finally {
-    loading.value = false
+    if (token === run)
+      loading.value = false
   }
 }
 
 function stopAudio(): void {
-  if (patternIntervalId !== null) {
-    clearInterval(patternIntervalId)
-    patternIntervalId = null
-  }
-
-  if (source) {
-    try {
-      source.stop()
-    }
-    catch { /* already stopped */ }
-    // C2: Dispose to disconnect internal AudioNode subgraphs
-    source.dispose?.()
-    source = null
-  }
+  run++
+  loading.value = false
+  pattern?.sequence.dispose()
+  pattern?.transport.dispose()
+  pattern = null
+  source?.dispose()
+  source = null
 
   // Dispose effect nodes
   for (const id of Object.keys(effectRefs) as EffectId[]) {
@@ -475,7 +434,7 @@ async function switchSource(type: SourceType): Promise<void> {
   if (type === sourceType.value)
     return
 
-  const wasPlaying = playing.value
+  const wasPlaying = playing.value || loading.value
   sourceType.value = type
 
   if (wasPlaying) {

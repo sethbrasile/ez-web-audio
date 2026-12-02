@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { Oscillator } from 'ez-web-audio'
-import { useCleanup } from '@ez-web-audio/vue'
 import { createOscillator, frequencyMap } from 'ez-web-audio'
 import { computed, onUnmounted, ref } from 'vue'
 import DemoFrame from './kit/DemoFrame.vue'
@@ -30,16 +29,10 @@ const masterGain = ref(0.3)
 const activeNotes = ref(new Set<string>())
 const error = ref('')
 
-// Escape hatch (composables.ts:39-43): this demo creates one Oscillator per
-// held key — too many concurrent/ephemeral instances for a single-instance
-// factory composable. Each oscillator is registered with useCleanup() so it
-// still gets stop()+dispose()'d, just deferred to unmount instead of
-// note-off (an immediate dispose() right after stop() would hard-disconnect
-// the node and cut the ADSR release tail audibly).
-const cleanup = useCleanup()
-
-// Track active oscillators by note name
+// A key can be released or pressed again while its oscillator is loading.
+const presses = new Map<string, symbol>()
 const oscillators = new Map<string, Oscillator>()
+const sounding = new Set<Oscillator>()
 
 // ADSR presets
 const presets: Record<string, EnvelopeConfig> = {
@@ -83,25 +76,30 @@ async function handleNoteOn(note: string) {
       return
     }
 
-    // Stop existing oscillator for this note if playing
-    if (oscillators.has(note)) {
-      const existing = oscillators.get(note)
-      try { existing.stop() }
-      catch {}
-      oscillators.delete(note)
-    }
-
-    // Create and start new oscillator
-    const oscillator = cleanup.register(await createOscillator({
+    handleNoteOff(note)
+    const press = Symbol(note)
+    presses.set(note, press)
+    const oscillator = await createOscillator({
       frequency,
       type: waveType.value,
       envelope: { ...envelope.value },
-    }))
+    })
+    if (presses.get(note) !== press) {
+      oscillator.dispose()
+      return
+    }
 
+    // Keep the graph connected through its ADSR release, then free it.
+    sounding.add(oscillator)
+    oscillator.once('end', () => {
+      sounding.delete(oscillator)
+      oscillator.dispose()
+    })
     oscillator.changeGainTo(masterGain.value)
-    oscillator.play()
-
     oscillators.set(note, oscillator)
+    await oscillator.play()
+    if (presses.get(note) !== press)
+      return
     activeNotes.value.add(note)
   }
   catch (e) {
@@ -111,32 +109,20 @@ async function handleNoteOn(note: string) {
 }
 
 function handleNoteOff(note: string) {
+  presses.delete(note)
   const oscillator = oscillators.get(note)
-  if (oscillator) {
-    // Remove from active UI immediately so key appears released
-    activeNotes.value.delete(note)
-    // Remove from map immediately so re-pressing the key creates a fresh oscillator
-    oscillators.delete(note)
-    try {
-      // stop() respects the ADSR release phase — the release tail plays fully
-      // even though we've already removed the oscillator from the map
-      oscillator.stop()
-    }
-    catch (e) {
-      console.error('Error stopping oscillator:', e)
-    }
-  }
-  else {
-    activeNotes.value.delete(note)
-  }
+  oscillators.delete(note)
+  activeNotes.value.delete(note)
+  oscillator?.stop().catch((e) => {
+    console.error('Error stopping oscillator:', e)
+  })
 }
 
 onUnmounted(() => {
-  // Stop all active oscillators
-  for (const oscillator of oscillators.values()) {
-    try { oscillator.stop() }
-    catch {}
-  }
+  presses.clear()
+  for (const oscillator of sounding)
+    oscillator.dispose()
+  sounding.clear()
   oscillators.clear()
   activeNotes.value.clear()
 })

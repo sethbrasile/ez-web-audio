@@ -4,7 +4,7 @@ import type { Effect } from './effects'
 import type { GrainPlayerEventMap } from './events/event-types'
 import { convertValue } from '@utils/convert-value'
 import { WorkerTimer } from '@utils/worker-timer'
-import { getMasterDestination } from './audio-context'
+import { getDefaultDestination } from './audio-context'
 import { ValidationError } from './errors'
 import { TypedEventEmitter } from './events/typed-event-emitter'
 
@@ -22,7 +22,7 @@ export interface GrainPlayerOptions {
   pitch?: number
   /** Random scatter around the position for organic texture, 0-1 (default: 0). */
   jitter?: number
-  /** Whether to loop back to buffer start when reaching the end (default: true). */
+  /** Loop preference for callers advancing the read position (default: true). */
   loop?: boolean
   /** Initial master gain, 0-1 (default: 1). */
   gain?: number
@@ -128,8 +128,7 @@ export class GrainPlayer extends TypedEventEmitter<GrainPlayerEventMap> {
     this.sharedBusInput = audioContext.createGain()
     this.masterGain = audioContext.createGain()
     this.masterPan = audioContext.createStereoPanner()
-    // Honor a global master bus if one is set; else the hardware destination.
-    this._destination = getMasterDestination() ?? audioContext.destination
+    this._destination = getDefaultDestination(audioContext)
 
     // Apply initial gain/pan
     if (options?.gain !== undefined) {
@@ -476,7 +475,11 @@ export class GrainPlayer extends TypedEventEmitter<GrainPlayerEventMap> {
     this._jitter = Math.max(0, Math.min(1, value))
   }
 
-  /** Whether to loop when reaching the buffer end. */
+  /**
+   * Loop preference for a caller that advances `position`. The player reads
+   * grains at the supplied position until the caller moves it. At the end,
+   * the caller can wrap to zero when `loop` is true or stop playback.
+   */
   get loop(): boolean { return this._loop }
   set loop(value: boolean) {
     this._loop = value

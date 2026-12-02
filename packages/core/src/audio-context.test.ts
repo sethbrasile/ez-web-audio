@@ -2,6 +2,7 @@ import { AudioContext as MockAudioContext } from 'standardized-audio-context-moc
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { _resetAudioContext, getMasterDestination, getOrCreateAudioContext, iosWorkaround, markIosWorkaroundPerformed, muteAll, setGlobalVolume, setMasterDestination, unlockAudioContext } from './audio-context'
 import { ValidationError } from './errors'
+import { Oscillator } from './oscillator'
 
 function createSuspendedContext(): AudioContext {
   const ctx = new MockAudioContext() as unknown as AudioContext
@@ -109,6 +110,30 @@ describe('audio-context', () => {
       expect(getMasterDestination()).toBe(node)
     })
 
+    it('routes an explicit context to its own destination while the shared context uses its master', () => {
+      const shared = getOrCreateAudioContext()
+      const master = shared.createGain()
+      setMasterDestination(master)
+      const other = new MockAudioContext() as unknown as AudioContext
+      for (const ctx of [shared, other]) {
+        const pan = ctx.createStereoPanner()
+        const connect = vi.spyOn(pan, 'connect')
+        vi.spyOn(ctx, 'createStereoPanner').mockReturnValue(pan)
+        const osc = new Oscillator(ctx)
+        expect(connect).toHaveBeenCalledWith(ctx === shared ? master : other.destination)
+        osc.dispose()
+      }
+      expect(getMasterDestination()).toBe(master)
+    })
+
+    it('drops a custom destination owned by a closed context', () => {
+      const shared = getOrCreateAudioContext()
+      setMasterDestination(shared.createGain())
+      Object.defineProperty(shared, 'state', { value: 'closed' })
+      getOrCreateAudioContext()
+      expect(getMasterDestination()).toBeNull()
+    })
+
     it('clears back to null', () => {
       const ctx = getOrCreateAudioContext()
       setMasterDestination(ctx.createGain() as unknown as AudioNode)
@@ -170,6 +195,41 @@ describe('audio-context', () => {
       expect((getMasterDestination() as unknown as GainNode).gain.value).toBe(0)
     })
 
+    it('recreates an active managed bus with volume and mute preserved when the shared context closes', () => {
+      const shared = getOrCreateAudioContext()
+      setGlobalVolume(0.35)
+      muteAll(true)
+      Object.defineProperty(shared, 'state', { value: 'closed' })
+
+      const next = getOrCreateAudioContext()
+      const gain = getMasterDestination() as GainNode
+      expect(gain.context).toBe(next)
+      expect(gain.gain.value).toBe(0)
+      muteAll(false)
+      expect(gain.gain.value).toBe(0.35)
+    })
+
+    it('keeps a cleared managed route cleared across shared-context replacement', () => {
+      const shared = getOrCreateAudioContext()
+      muteAll(true)
+      setMasterDestination(null)
+      Object.defineProperty(shared, 'state', { value: 'closed' })
+
+      muteAll(false)
+      expect(getMasterDestination()).toBeNull()
+    })
+
+    it('detects a closed context even when the next call is a managed volume update', () => {
+      const shared = getOrCreateAudioContext()
+      setGlobalVolume(0.25)
+      Object.defineProperty(shared, 'state', { value: 'closed' })
+
+      setGlobalVolume(0.75)
+      const gain = getMasterDestination() as GainNode
+      expect(gain.context).toBe(getOrCreateAudioContext())
+      expect(gain.gain.value).toBe(0.75)
+    })
+
     it('_resetAudioContext clears the managed gain so a later call recreates it', () => {
       setGlobalVolume(0.5)
       const first = getMasterDestination()
@@ -212,28 +272,43 @@ describe('audio-context', () => {
       expect(addSpy).toHaveBeenCalledWith('keydown', expect.any(Function), false)
     })
 
-    it('a simulated gesture resolves via resume() and removes the gesture listeners', async () => {
+    it('removes listeners after a direct resume and allows a later suspension to unlock', async () => {
       const ctx = createSuspendedContext()
-      const resumeSpy = vi.spyOn(ctx, 'resume')
-      const removeSpy = vi.spyOn(document.body, 'removeEventListener')
-
-      // Initial call fires the "attempt resume immediately" path — await it so
-      // the gesture listeners are fully registered before we simulate one.
+      const resume = vi.spyOn(ctx, 'resume').mockResolvedValue(undefined)
+      const remove = vi.spyOn(document.body, 'removeEventListener')
       await unlockAudioContext(ctx)
-      const resumeCallsFromInitialAttempt = resumeSpy.mock.calls.length
-
-      // Simulate a user gesture (mousedown) — this is the addEventListener
-      // callback the module registered, not a call to unlockAudioContext.
+      expect(remove).toHaveBeenCalledTimes(4)
       document.body.dispatchEvent(new Event('mousedown'))
-      // Let the unlock() handler's `resume().then(clean)` microtask settle.
-      await Promise.resolve()
-      await Promise.resolve()
+      expect(resume).toHaveBeenCalledTimes(1)
+      // This mock remains suspended, simulating a new interruption.
+      await unlockAudioContext(ctx)
+      expect(resume).toHaveBeenCalledTimes(2)
+    })
 
-      expect(resumeSpy.mock.calls.length).toBeGreaterThan(resumeCallsFromInitialAttempt)
-      expect(removeSpy).toHaveBeenCalledWith('touchstart', expect.any(Function))
-      expect(removeSpy).toHaveBeenCalledWith('touchend', expect.any(Function))
-      expect(removeSpy).toHaveBeenCalledWith('mousedown', expect.any(Function))
-      expect(removeSpy).toHaveBeenCalledWith('keydown', expect.any(Function))
+    it('settles all waiting factories when a gesture resumes a blocked context', async () => {
+      const ctx = createSuspendedContext()
+      vi.spyOn(ctx, 'resume').mockReturnValueOnce(new Promise(() => {})).mockResolvedValue(undefined)
+      const remove = vi.spyOn(document.body, 'removeEventListener')
+      const first = unlockAudioContext(ctx)
+      const second = unlockAudioContext(ctx)
+      document.body.dispatchEvent(new Event('mousedown'))
+      await Promise.all([first, second])
+      expect(remove).toHaveBeenCalledTimes(4)
+    })
+
+    it.each(['direct', 'gesture'])('can retry a failed %s resume', async (kind) => {
+      const ctx = createSuspendedContext()
+      const resume = vi.spyOn(ctx, 'resume')
+      if (kind === 'gesture')
+        resume.mockReturnValueOnce(new Promise(() => {}))
+      resume.mockRejectedValueOnce(new Error('resume failed')).mockResolvedValue(undefined)
+      const remove = vi.spyOn(document.body, 'removeEventListener')
+      const result = expect(unlockAudioContext(ctx)).rejects.toThrow('resume failed')
+      if (kind === 'gesture')
+        document.body.dispatchEvent(new Event('mousedown'))
+      await result
+      expect(remove).toHaveBeenCalledTimes(4)
+      await expect(unlockAudioContext(ctx)).resolves.toBeUndefined()
     })
 
     it('concurrent calls for the same suspended context share one promise and register listeners once', async () => {

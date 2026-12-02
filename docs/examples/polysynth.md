@@ -35,6 +35,8 @@ Try setting max voices to 1 for monophonic mode -- every new note steals the pre
 
 ### Code Example
 
+<!-- typecheck -->
+
 ```typescript
 import { createPolySynth, frequencyMap } from 'ez-web-audio'
 
@@ -57,10 +59,12 @@ synth.on('voicestolen', (event) => {
   console.log(`Voice at ${stolenFrequency} Hz stolen by ${newFrequency} Hz at t=${time}`)
 })
 
-// Stop individual notes
-c4.stop()
-e4.stop()
-g4.stop()
+// Call this when the chord button is released.
+export function releaseChord() {
+  c4.stop()
+  e4.stop()
+  g4.stop()
+}
 ```
 
 ### `voicestolen` Event Payload

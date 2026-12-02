@@ -7,7 +7,7 @@ import { BaseParamController } from './base-param-controller'
  * Manages gain and detune parameters. Created automatically by Sound's constructor.
  */
 export class SoundController extends BaseParamController implements ParamController {
-  constructor(private bufferSourceNode: AudioBufferSourceNode, protected gainNode: GainNode, protected pannerNode: StereoPannerNode) {
+  constructor(bufferSourceNode: AudioBufferSourceNode, gainNode: GainNode, pannerNode: StereoPannerNode) {
     super(bufferSourceNode, gainNode, pannerNode)
   }
 
@@ -18,23 +18,6 @@ export class SoundController extends BaseParamController implements ParamControl
    */
   public updateAudioSource(source: OscillatorNode | AudioBufferSourceNode): void {
     this.transferDetuneTo(source)
-    this.bufferSourceNode = source as AudioBufferSourceNode
-    this.audioSource = this.bufferSourceNode
-  }
-
-  /**
-   * Apply all scheduled parameter values to the current audio nodes.
-   * Called by Sound.setup() before each play().
-   */
-  public setValuesAtTimes(): void {
-    const { bufferSourceNode } = this
-    const currentTime = bufferSourceNode.context.currentTime
-
-    this.clampPendingZeroBeforeExponentialRamp()
-    this.applyValues(this.startingValues, currentTime)
-    this.applyValues(this.valuesAtTime, currentTime)
-    this.applyRampValues(this.exponentialValues, currentTime, 'exponential')
-    this.applyRampValues(this.linearValues, currentTime, 'linear')
-    this.clearScheduledValues()
+    this.audioSource = source
   }
 }

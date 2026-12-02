@@ -9,14 +9,13 @@ import { WorkerTimer } from './utils/worker-timer'
 /**
  * Interface for BeatTracks that can sync to a Transport.
  * Provides the contract Transport needs without unsafe casts.
- * @internal
  */
 export interface SyncableBeatTrack {
   /** The beats array for determining loop length. */
   beats: readonly { active: boolean }[]
-  /** Note type this track syncs at (e.g., 1/4 for quarter notes). */
+  /** @internal */
   _syncNoteType: number
-  /** Schedule a single beat at the given audio time. */
+  /** @internal */
   _scheduleBeatFromTransport: (beatIndex: number, time: number) => void
 }
 
@@ -166,6 +165,11 @@ export class Transport extends TypedEventEmitter<TransportEventMap> {
   set bpm(value: number) {
     if (value <= 0) {
       throw new ValidationError(`BPM must be greater than 0. Received: ${value}`)
+    }
+    if (value !== this._bpm && this._playing) {
+      const now = this.audioContext.currentTime
+      for (const sequence of this._syncedSequences)
+        sequence._anchorTempo(now)
     }
     this._bpm = value
   }

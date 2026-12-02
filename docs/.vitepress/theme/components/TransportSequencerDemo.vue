@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { Oscillator } from 'ez-web-audio'
+import type { BeatTrack } from 'ez-web-audio'
 import type { TransportPreset, VoiceSpec } from './transport-sequencer-presets'
 import { useAudioContext, useBeatTrack, useCleanup, useEnsureLoaded, useSequence, useTransport } from '@ez-web-audio/vue'
-import { createOscillator } from 'ez-web-audio'
+import { Oscillator } from 'ez-web-audio'
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import DemoFrame from './kit/DemoFrame.vue'
 import Knob from './kit/Knob.vue'
@@ -22,19 +22,8 @@ const { instance: bassSeq, load: loadBassSeq } = useSequence()
 const { instance: leadSeq, load: loadLeadSeq } = useSequence()
 let audioContext: AudioContext | null = null
 
-// Per-note melodic oscillators (ephemeral-churn escape hatch — see composables.ts).
-// Each scheduled note owns its Oscillator so overlapping/adjacent notes never
-// fight over one instance; recreated on preset change, disposed manually.
-// Bass: one Oscillator per NoteEvent. Lead: one Oscillator per chord tone,
-// grouped by ChordEvent so a chord's notes trigger together.
-let bassNoteOscs: Oscillator[] = []
-let leadNoteOscs: Oscillator[][] = []
-
-// Bumped on every applyPreset() call; lets an in-flight call detect that a
-// newer call has superseded it (rapid preset clicks) so it can dispose its
-// own freshly-built oscillators instead of overwriting/leaking them, and so
-// its scheduled sequence callbacks can no-op instead of firing stale audio.
-let presetGeneration = 0
+type MelodyKey = 'bass' | 'lead'
+const voices = { bass: new Set<Oscillator>(), lead: new Set<Oscillator>() }
 
 type DrumKey = 'kick' | 'snare' | 'hihat'
 type TrackKey = DrumKey | 'bass' | 'lead'
@@ -43,6 +32,7 @@ interface CellDisplay { active: boolean, accent: boolean, text: string | null }
 
 // Reactive UI state
 const playing = ref(false)
+let playRequested = false
 const paused = ref(false)
 const bpm = ref(TRANSPORT_PRESETS[0].bpm)
 const swing = ref(TRANSPORT_PRESETS[0].swing * 100)
@@ -143,178 +133,101 @@ function anySoloed(): boolean {
   return ts.kick.soloed || ts.snare.soloed || ts.hihat.soloed || ts.bass.soloed || ts.lead.soloed
 }
 
-// Mute/solo guard for melody tracks
-function shouldPlay(name: 'bass' | 'lead'): boolean {
-  const ts = trackState.value
-  if (anySoloed())
-    return ts[name].soloed
-  return !ts[name].muted
+function shouldPlay(name: TrackKey): boolean {
+  const state = trackState.value[name]
+  return anySoloed() ? state.soloed : !state.muted
 }
 
-// Apply mute/solo to drum BeatTracks based on current state
-function syncDrumMuteSolo() {
-  if (!kickTrack.value || !snareTrack.value || !hihatTrack.value)
-    return
-
-  const ts = trackState.value
-  const hasSolo = anySoloed()
-
-  kickTrack.value.muted = hasSolo ? !ts.kick.soloed : ts.kick.muted
-  snareTrack.value.muted = hasSolo ? !ts.snare.soloed : ts.snare.muted
-  hihatTrack.value.muted = hasSolo ? !ts.hihat.soloed : ts.hihat.muted
+function stopDrums(track: BeatTrack): void {
+  for (const sound of track.getSounds()) {
+    if (sound.isPlaying && sound.fadeOut)
+      void sound.fadeOut(0.01)
+    else
+      void sound.stop() // also cancels a source waiting for its lookahead onset
+  }
 }
 
-function toggleMute(track: keyof typeof trackState.value) {
+function stopMelody(lane: MelodyKey): void {
+  for (const osc of voices[lane]) {
+    voices[lane].delete(osc)
+    if (osc.isPlaying)
+      void osc.stopAt(osc.audioContext.currentTime) // short fade, then 'end'
+    else
+      osc.dispose()
+  }
+}
+
+function silenceTracks(): void {
+  for (const track of [kickTrack.value, snareTrack.value, hihatTrack.value]) {
+    if (track)
+      stopDrums(track)
+  }
+  stopMelody('bass')
+  stopMelody('lead')
+}
+
+function syncMuteSolo(): void {
+  for (const key of ['kick', 'snare', 'hihat'] as const) {
+    const track = drumTrackInstance(key)
+    if (!track)
+      continue
+    const muted = !shouldPlay(key)
+    if (muted && !track.muted)
+      stopDrums(track)
+    track.muted = muted
+  }
+  for (const key of ['bass', 'lead'] as const) {
+    if (!shouldPlay(key))
+      stopMelody(key)
+  }
+}
+
+function toggleMute(track: TrackKey): void {
   trackState.value[track].muted = !trackState.value[track].muted
-  syncDrumMuteSolo()
+  syncMuteSolo()
 }
 
-function toggleSolo(track: keyof typeof trackState.value) {
+function toggleSolo(track: TrackKey): void {
   trackState.value[track].soloed = !trackState.value[track].soloed
-  syncDrumMuteSolo()
-}
-
-// Silence all melodic oscillators. stop() also cancels a lookahead-scheduled
-// play that hasn't started yet (core guarantees this), so no note slips
-// through after the transport stops.
-function stopVoiceOscs() {
-  for (const osc of bassNoteOscs) void osc.stop()
-  for (const chordOscs of leadNoteOscs) {
-    for (const osc of chordOscs) void osc.stop()
-  }
-}
-
-function disposeVoiceOscs() {
-  stopVoiceOscs()
-  for (const osc of bassNoteOscs) osc.dispose()
-  for (const chordOscs of leadNoteOscs) {
-    for (const osc of chordOscs) osc.dispose()
-  }
-  bassNoteOscs = []
-  leadNoteOscs = []
-}
-
-async function buildVoiceOscillators(ctx: AudioContext, voice: VoiceSpec, notes: string[]): Promise<Oscillator[]> {
-  // Deliberately omit the `envelope` constructor option — Envelope.applyTo()
-  // always ramps the attack to an absolute peak of 1.0 regardless of the
-  // oscillator's configured gain (documented library gap; see EffectsChainDemo
-  // for the same workaround). With several simultaneous bass/lead voices plus
-  // drum hits, that peak stacked past the demo's safety limiter. The pluck
-  // shape is instead scheduled per-trigger via onPlaySet() in
-  // schedulePluckEnvelope(), which writes the raw gain values we choose so
-  // voice.gain is the true ceiling.
-  return Promise.all(notes.map(note =>
-    createOscillator(ctx, { note, type: voice.type, gain: voice.gain }),
-  ))
-}
-
-// Pluck-style gain envelope (attack ramp up to voice.gain, decay ramp back to
-// 0) applied fresh before every trigger — all presets use sustain: 0, so the
-// audible shape is fully described by attack+decay. See buildVoiceOscillators
-// for why this replaces the `envelope` constructor option.
-function schedulePluckEnvelope(osc: Oscillator, voice: VoiceSpec): void {
-  osc.onPlaySet('gain').to(0).at(0)
-  osc.onPlaySet('gain').to(voice.gain).endingAt(voice.envelope.attack, 'linear')
-  osc.onPlaySet('gain').to(0).endingAt(voice.envelope.attack + voice.envelope.decay, 'linear')
+  syncMuteSolo()
 }
 
 // Apply preset — update patterns and re-schedule melody.
 // Visual state (drum mirror, swing, bpm display) updates unconditionally.
 // Audio-side calls are guarded: if audio not yet initialized, only visual
 // state updates. The preset is re-applied after ensureLoaded() completes.
-async function applyPreset(preset: TransportPreset) {
+function applyPreset(preset: TransportPreset) {
   activePresetName.value = preset.name
   bpm.value = preset.bpm
   swing.value = preset.swing * 100
   drumSteps.kick = [...preset.kick.steps]
   drumSteps.snare = [...preset.snare.steps]
   drumSteps.hihat = [...preset.hihat.steps]
+  configureTracks(preset)
+}
 
-  // Oscillators are only built once both sequences exist to schedule them
-  // against — otherwise (the ensureLoaded window where transport/audioContext
-  // are set but bassSeq/leadSeq aren't yet) they'd be allocated and never
-  // scheduled. ensureLoaded() re-applies the active preset once sequences
-  // are loaded, so nothing is lost by bailing out here.
-  if (!transport.value || !audioContext || !bassSeq.value || !leadSeq.value)
+function configureTracks(preset: TransportPreset): void {
+  if (!transport.value || !bassSeq.value || !leadSeq.value)
     return
 
-  const gen = ++presetGeneration
-  const bassSeqInstance = bassSeq.value
-  const leadSeqInstance = leadSeq.value
-
-  transport.value.bpm = preset.bpm
-  transport.value.swing = preset.swing
-
+  transport.value.bpm = bpm.value
+  transport.value.swingSubdivision = preset.swingSubdivision ?? 1 / 16
+  transport.value.swing = swing.value / 100
   kickTrack.value?.setPattern(drumSteps.kick)
   snareTrack.value?.setPattern(drumSteps.snare)
   hihatTrack.value?.setPattern(drumSteps.hihat)
-
-  bassSeqInstance.clear()
-  leadSeqInstance.clear()
-
-  disposeVoiceOscs()
-  const ctx = audioContext
-
-  const newBassNoteOscs = await buildVoiceOscillators(ctx, preset.bass.voice, preset.bass.notes.map(n => n.note))
-  if (gen !== presetGeneration) {
-    // A newer applyPreset() call won the race — this call's oscillators
-    // were never stored/scheduled, so dispose them here to avoid a leak.
-    for (const osc of newBassNoteOscs) { void osc.stop(); osc.dispose() }
-    return
-  }
-
-  const newLeadNoteOscs = await Promise.all(
-    preset.lead.notes.map(chord => buildVoiceOscillators(ctx, preset.lead.voice, chord.notes)),
-  )
-  if (gen !== presetGeneration) {
-    for (const osc of newBassNoteOscs) { void osc.stop(); osc.dispose() }
-    for (const chordOscs of newLeadNoteOscs) {
-      for (const osc of chordOscs) { void osc.stop(); osc.dispose() }
-    }
-    return
-  }
-
-  // Only this generation's arrays feed stop()/dispose() from here on.
-  bassNoteOscs = newBassNoteOscs
-  leadNoteOscs = newLeadNoteOscs
-
-  // Callbacks close over this generation's local oscillator arrays (not the
-  // module-level ones) so a stale callback from a superseded generation
-  // references its own (disposed) oscillators rather than whatever preset
-  // is current — the generation guard then makes it a no-op instead of
-  // playing a disposed node.
-  preset.bass.notes.forEach((noteEvt, i) => {
-    bassSeqInstance.at(noteEvt.time, (t: number) => {
-      if (gen !== presetGeneration)
-        return
-      if (!shouldPlay('bass'))
-        return
-      const osc = newBassNoteOscs[i]
-      if (!osc || !audioContext)
-        return
-      schedulePluckEnvelope(osc, preset.bass.voice)
-      osc.playIn(Math.max(0, t - audioContext.currentTime))
+  bassSeq.value.clear()
+  leadSeq.value.clear()
+  stopMelody('bass')
+  stopMelody('lead')
+  for (const event of preset.bass.notes)
+    bassSeq.value.at(event.time, time => scheduleNote('bass', event.note, preset.bass.voice, time))
+  for (const chord of preset.lead.notes) {
+    leadSeq.value.at(chord.time, (time) => {
+      for (const note of chord.notes)
+        scheduleNote('lead', note, preset.lead.voice, time)
     })
-  })
-
-  preset.lead.notes.forEach((chord, i) => {
-    leadSeqInstance.at(chord.time, (t: number) => {
-      if (gen !== presetGeneration)
-        return
-      if (!shouldPlay('lead'))
-        return
-      if (!audioContext)
-        return
-      const oscs = newLeadNoteOscs[i]
-      if (!oscs)
-        return
-      const offset = Math.max(0, t - audioContext.currentTime)
-      for (const osc of oscs) {
-        schedulePluckEnvelope(osc, preset.lead.voice)
-        osc.playIn(offset)
-      }
-    })
-  })
+  }
 }
 
 // Lazy-load all audio resources on first play
@@ -349,21 +262,19 @@ const { error, ensureLoaded } = useEnsureLoaded(async () => {
   st.gain = 0.7
   ht.gain = 0.6
 
+  syncMuteSolo()
+
   // Sync to transport
   kt.syncTo(tp, { noteType: 1 / 16 })
   st.syncTo(tp, { noteType: 1 / 16 })
   ht.syncTo(tp, { noteType: 1 / 16 })
 
-  // Bass/lead oscillators are created per-note in applyPreset() — see
-  // bassNoteOscs / leadNoteOscs.
-
   // Create melody sequences
   cleanup.register(await loadBassSeq(tp, { length: '2m', loop: true }))
   cleanup.register(await loadLeadSeq(tp, { length: '2m', loop: true }))
 
-  // Apply whatever preset was active when ensureLoaded was triggered
-  // (may differ from the default if the user clicked a preset before Play)
-  await applyPreset(activePreset.value)
+  // Preserve drum edits, tempo and swing chosen before the first Play.
+  configureTracks(activePreset.value)
 
   // Register tick handler to drive step grid playhead
   // ticksPerBeat:12 — scale tick to 16th-note step within beat (0-3)
@@ -376,6 +287,27 @@ const { error, ensureLoaded } = useEnsureLoaded(async () => {
     positionDisplay.value = `${bar}:${beat}`
   })
 }, 'Audio error')
+
+function scheduleNote(lane: MelodyKey, note: string, voice: VoiceSpec, time: number): void {
+  if (!audioContext || !shouldPlay(lane))
+    return
+  const osc = new Oscillator(audioContext, { note, ...voice })
+  voices[lane].add(osc)
+  function release(): void {
+    voices[lane].delete(osc)
+    osc.dispose()
+  }
+  osc.once('end', release)
+  // Sustain is zero in all five presets. End the single-use source once its
+  // audible envelope finishes, including when the Sequencer calls us early.
+  osc.once('play', () => {
+    osc.audioSourceNode.stop(Math.max(time, osc.audioContext.currentTime) + voice.envelope.attack + voice.envelope.decay)
+  })
+  void osc.playAt(time).catch((cause: unknown) => {
+    release()
+    error.value = cause instanceof Error ? cause.message : 'Could not start note'
+  })
+}
 
 // BPM watch — update transport bpm immediately during playback
 watch(bpm, (v) => {
@@ -393,7 +325,8 @@ watch(swing, (v) => {
 async function play() {
   try {
     error.value = ''
-    if (!(await ensureLoaded()))
+    playRequested = true
+    if (!(await ensureLoaded()) || !playRequested)
       return
     transport.value?.start()
     playing.value = true
@@ -406,9 +339,7 @@ async function play() {
 
 function pause() {
   transport.value?.pause()
-  // Cut sounding melody notes — a paused sequencer should go quiet, not
-  // trail note tails into the silence
-  stopVoiceOscs()
+  silenceTracks()
   paused.value = true
   currentStep.value = -1
 }
@@ -419,10 +350,10 @@ function resume() {
 }
 
 function stop() {
+  playRequested = false
   transport.value?.stop()
-  // Transport.stop() halts the scheduler, but notes already sounding (or
-  // lookahead-scheduled) must be silenced explicitly
-  stopVoiceOscs()
+  // The clock can already have submitted the next drum hit or note.
+  silenceTracks()
   playing.value = false
   paused.value = false
   currentStep.value = -1
@@ -432,14 +363,16 @@ function stop() {
 // Handle preset button click — visual update is immediate;
 // audio is applied only if initialized (guarded inside applyPreset).
 function selectPreset(preset: TransportPreset) {
-  void applyPreset(preset)
+  applyPreset(preset)
 }
 
-// Cleanup on unmount is handled by useCleanup() for composable-managed
-// instances; per-note melodic oscillators are disposed manually (ephemeral-
-// churn escape hatch — useCleanup has no unregister)
 onUnmounted(() => {
-  disposeVoiceOscs()
+  playRequested = false
+  for (const lane of Object.values(voices)) {
+    for (const osc of lane)
+      osc.dispose()
+    lane.clear()
+  }
 })
 
 // Track definitions for template iteration

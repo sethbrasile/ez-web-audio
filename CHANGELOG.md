@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [Unreleased] — 0.2.0 candidate
 
 ### Breaking Changes
 
@@ -71,6 +71,12 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- React hooks and Vue composables wrap the core factories with lazy loading, reset and component cleanup. Both bindings target the matching 0.2.0 core.
+- `createTransport` and `createSequence` schedule music in beats and bars. `createPolySynth`, `createGrainPlayer` and `createLFO` add polyphonic voices, granular playback and modulation.
+- Audio sprites accept Howler’s `sprite` map directly. Keep the original millisecond tuples and pass the audio URL separately to `createSprite`.
+- Factories accept explicit audio contexts for independent graphs. The documentation is also available as `llms.txt` and `llms-full.txt`.
+- The six-lane Groovebox includes a 32-step editor, three presets and shareable patterns. The homepage includes a compact player.
+- The React integration guide runs the standalone example built from the workspace packages.
 - **`fadeIn(duration)`** — Play with gain ramping from 0 to current gain over specified duration
 - **`fadeOut(duration)`** — Ramp gain to 0 and stop; returns a Promise that resolves when complete
 - **`loop` property** on Sound and Track — enables native `AudioBufferSourceNode.loop` without timing gaps
@@ -113,15 +119,21 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Resetting a pending Vue or React factory load discards the late resource. A superseded load that completes after reset rejects with `AbortError`. A new load can start immediately.
+- `Sound` and `Track` follow native playback completion, including after a speed change. A track scheduled for a future start can be stopped before it sounds.
+- Changing tempo during playback preserves the current beat and keeps sequences in time.
+- An LFO connected to oscillator frequency or detune before Play now modulates the first note and follows subsequent plays.
+- Scheduled oscillator envelopes and buffer gain automation start at the requested audio time. Retriggering a silent voice preserves the silence before its next onset.
+- The Transport example honors Shuffle and cold solo settings, the Effects Chain preserves delay tails between plucks, and GrainPlayer stops at the sample end with Loop off.
 - **AudioSprite `loop: true`** now actually loops — duration arg no longer passed to `source.start()` when looping
 - **Stale setTimeout** can no longer corrupt `_isPlaying` across rapid play/stop cycles — timeout IDs tracked and cancelled
 - **`Playable` interface** return types match async implementations (`Promise<void>`)
 - **`Sound` constructor** `opts` parameter typed as `BaseSoundOptions` (was `any`)
 - **`createFont()`** validates `response.ok` and wraps fetch in try/catch with descriptive errors
 - **`CLAUDE.md`** uses `.as('ratio')` (was `.from('ratio')`)
-- **Oscillator `setup()`** documents GainNode replacement risk in JSDoc
+- Oscillators retain their gain node across plays so connections made through `getGainNode()` remain valid.
 - `synthesis.md` uses `update('frequency')` instead of removed `changeFrequencyTo()`
-- `audio-routing.md` uses 1-arg `wrapEffect(node)` instead of 2-arg form
+- The audio routing guide constructs its sound and wrapped processor in the same audio context.
 
 ### Changed
 
@@ -132,7 +144,7 @@ All notable changes to this project will be documented in this file.
 
 ### Initial Features (from 0.1.0 MVP)
 
-These features shipped in the initial release and remain in 1.0.0:
+These features have been available since 0.1.0.
 
 - **Sound, Track, Oscillator, SampledNote** class hierarchy built on abstract `BaseSound`
 - **ADSR Envelopes** with attack, decay, sustain, release parameters and visual preview support

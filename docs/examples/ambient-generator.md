@@ -1,11 +1,11 @@
 ---
 title: Ambient Sound Generator - Generative Audio in JavaScript
-description: Create ambient soundscapes with layered oscillators and randomized parameters. Demonstrates generative audio techniques with the Web Audio API.
+description: Build a generative ambient soundscape with a detuned synth pad, filtered noise, shimmer voices and slow modulation.
 ---
 
 # Ambient Sound Generator
 
-Create layered ambient soundscapes by combining oscillators and filtered white noise. This demo shows how to build complex, evolving textures from simple synthesis building blocks.
+Press **Start** to hear three layers swell together. Turn off Texture and Shimmer to hear the pad alone, then bring each layer back. The root, cutoff and frequency controls work while the sound is playing.
 
 <script setup>
 import AmbientGenerator from '../.vitepress/theme/components/AmbientGenerator.vue'
@@ -17,116 +17,73 @@ import AmbientGenerator from '../.vitepress/theme/components/AmbientGenerator.vu
 
 <llm-only>
 
-Ambient soundscape generator with layered detuned oscillators, randomized panning, and fade-in/fade-out controls.
+An ambient soundscape with independent Pad, Texture and Shimmer controls. Adjust the pad root, noise filter cutoff, shimmer pitch and master volume while listening.
 
 </llm-only>
 
 ## How It Works
 
-This ambient generator combines three distinct layers to create a rich, evolving soundscape:
+### Pad
 
-### 1. Drone Layer
+Five triangle voices play a root, a slightly sharp copy of the root, a fifth, a slightly flat octave and a twelfth. The two close pitches beat against each other. A lowpass filter softens the harmonics, and a 0.05 Hz LFO moves its cutoff over a 20-second cycle. Move **Root** between 55 and 110 Hz to transpose all five voices together.
 
-A low-frequency sine wave (60-120 Hz) provides the foundation. The drone uses a slow ADSR envelope with:
-- **Long attack (1s)**: Fades in gently
-- **High sustain (0.8)**: Maintains presence
-- **Long release (2s)**: Fades out smoothly
+### Texture
 
-This creates a pad-like quality that feels organic rather than mechanical.
+Looped white noise passes through a lowpass filter. At 200 Hz, mostly the low rumble gets through. As you raise **Filter Cutoff** towards 4,000 Hz, the hiss becomes brighter. A second LFO moves this cutoff at a different speed from the pad.
 
-### 2. Texture Layer
+### Shimmer
 
-White noise filtered through a lowpass filter creates atmospheric texture. By adjusting the filter cutoff frequency (200-4000 Hz), you can transform the sound from:
-- **Low frequencies (200-600 Hz)**: Deep rumble, like distant thunder
-- **Mid frequencies (600-1500 Hz)**: Wind or ocean waves
-- **High frequencies (1500-4000 Hz)**: Airy hiss or rain
+Two quiet sine voices sit a fifth apart, with the upper voice detuned by seven cents. Long reverb and slow changes in level give the high notes a different rhythm from the pad. Move **Frequency** to retune the pair, or switch Shimmer off to hear the space it occupies in the mix.
 
-### 3. Shimmer Layer
+## Build a pad with a moving filter
 
-A high-frequency triangle wave (400-800 Hz) adds ethereal overtones. Set to very low gain (0.08), it creates subtle brightness without dominating the mix. The long envelope (attack: 1.5s, release: 2.5s) ensures smooth transitions.
+This four-second preview isolates the pad technique. The first two voices drift slowly in and out of phase. The third supplies the fifth. Start it from a button so the browser can unlock audio on the first click.
 
-## Code Example
-
-Here's how to build an ambient generator from scratch:
-
-```typescript
-import {
-  createFilterEffect,
-  createOscillator,
-  createWhiteNoise
-} from 'ez-web-audio'
-
-// Create drone layer - low sine wave
-const drone = await createOscillator({
-  frequency: 80,
-  type: 'sine',
-  envelope: {
-    attack: 1.0,
-    decay: 0.5,
-    sustain: 0.8,
-    release: 2.0
-  }
-})
-drone.changeGainTo(0.4) // Set mix level
-
-// Create texture layer - filtered white noise
-const texture = await createWhiteNoise()
-const lowpass = createFilterEffect('lowpass', {
-  frequency: 800,
-  q: 1.0
-})
-texture.addEffect(lowpass)
-texture.changeGainTo(0.15)
-
-// Create shimmer layer - high triangle wave
-const shimmer = await createOscillator({
-  frequency: 600,
-  type: 'triangle',
-  envelope: {
-    attack: 1.5,
-    decay: 0.3,
-    sustain: 0.9,
-    release: 2.5
-  }
-})
-shimmer.changeGainTo(0.08)
-
-// Start all layers
-drone.play()
-texture.play()
-shimmer.play()
-
-// Wire sliders for real-time control
-droneSlider.addEventListener('input', (e) => {
-  drone.update('frequency').to(Number(e.target.value)).as('ratio')
-})
-
-textureSlider.addEventListener('input', (e) => {
-  lowpass.frequency = Number(e.target.value) // 200–4000 Hz
-})
-
-shimmerSlider.addEventListener('input', (e) => {
-  shimmer.update('frequency').to(Number(e.target.value)).as('ratio')
-})
-
-// Stop all layers
-drone.stop()
-texture.stop()
-shimmer.stop()
+```html
+<button id="ambient-preview">Hear the pad</button>
 ```
 
-Oscillator frequencies use `update().to().as('ratio')` for smooth transitions. Filter parameters like `frequency` and `q` can be assigned directly.
+<!-- typecheck -->
 
-## API Used
+```typescript
+import { createFilterEffect, createLFO, createPolySynth, createReverb } from 'ez-web-audio'
 
-This example demonstrates:
+const preview = document.querySelector<HTMLButtonElement>('#ambient-preview')!
+preview.onclick = async () => {
+  preview.disabled = true
+  try {
+    const pad = await createPolySynth({ type: 'triangle', maxVoices: 3 })
+    const filter = createFilterEffect('lowpass', { frequency: 900, q: 0.6 })
+    const motion = createLFO({ frequency: 0.05, depth: 0.35 })
+    try {
+      pad.addEffect(filter)
+      pad.addEffect(createReverb({ decay: 5, preDelay: 0.03, mix: 0.45 }))
+      motion.connect(filter, 'frequency', { depthUnit: 'ratio' }).start()
 
-- `createOscillator()` - Create synthesized tones with configurable waveforms and envelopes
-- `createWhiteNoise()` - Generate white noise for texture and atmosphere
-- `createFilterEffect()` - Create filters for tone shaping
-- `changeGainTo()` - Control volume levels for mixing
-- `update().to().as()` - Real-time parameter changes
-- `addEffect()` - Route audio through effects
+      const root = 65
+      const volume = pad.getGainNode().gain
+      const now = pad.audioContext.currentTime
+      volume.setValueAtTime(0, now)
+      volume.linearRampToValueAtTime(0.25, now + 1.2)
+      volume.setValueAtTime(0.25, now + 3.6)
+      volume.linearRampToValueAtTime(0, now + 4)
+      for (const ratio of [1, 2 ** (6 / 1200), 1.5])
+        pad.play({ frequency: root * ratio, gain: 0.25 })
+
+      await new Promise(resolve => setTimeout(resolve, 4100))
+    }
+    finally {
+      motion.dispose()
+      pad.dispose() // Releases voices and attached effects.
+    }
+  }
+  finally {
+    preview.disabled = false
+  }
+}
+```
+
+To add the texture layer, use `createWhiteNoise()` and attach a separate lowpass filter to the returned Sound. Give the noise a much lower gain than the pad. For shimmer, use a second `createPolySynth({ type: 'sine' })` so its pitch, reverb and level stay independent.
 
 ## Next Steps
 

@@ -11,6 +11,7 @@
 export const DEMO_PAGES = [
   'examples/basic-playback',
   'examples/synthesis',
+  'examples/groovebox',
   'examples/effects',
   'examples/audio-routing',
   'examples/timing',

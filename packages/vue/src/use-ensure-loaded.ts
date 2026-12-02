@@ -1,5 +1,5 @@
 import type { Ref } from 'vue'
-import { ref } from 'vue'
+import { getCurrentInstance, onUnmounted, ref } from 'vue'
 
 export interface UseEnsureLoadedReturn {
   /** Whether `load` has completed successfully at least once. */
@@ -14,8 +14,7 @@ export interface UseEnsureLoadedReturn {
    * immediately without re-running `load`.
    *
    * @returns `true` if the resource is loaded (already, or just now);
-   *   `false` if a load is already in flight, or this attempt failed
-   *   (check `error` for the message).
+   *   `false` while busy, after unmount, or on failure (see `error`).
    */
   ensureLoaded: () => Promise<boolean>
 }
@@ -56,8 +55,13 @@ export function useEnsureLoaded(load: () => Promise<void>, errorMessage = 'Faile
   const loaded = ref(false)
   const loading = ref(false)
   const error = ref('')
+  let unmounted = false
+  if (getCurrentInstance())
+    onUnmounted(() => { unmounted = true })
 
   async function ensureLoaded(): Promise<boolean> {
+    if (unmounted)
+      return false
     if (loaded.value)
       return true
     if (loading.value)
@@ -67,6 +71,8 @@ export function useEnsureLoaded(load: () => Promise<void>, errorMessage = 'Faile
       loading.value = true
       error.value = ''
       await load()
+      if (unmounted)
+        return false
       loaded.value = true
       return true
     }

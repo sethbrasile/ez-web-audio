@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import type { DemoPage } from './demo-pages'
 import { expect, test } from '@playwright/test'
+import { sampleMaxPeak } from './audio-meter'
 
 /**
  * Objective loudness / no-clip harness (phase 75).
@@ -13,9 +14,6 @@ import { expect, test } from '@playwright/test'
  *   - max peak ≤ 0.985  → the limiter is engaged; nothing digitally clips.
  *   - max peak ≥ 0.05   → the demo is actually audible (catches silent regressions).
  *
- * Demos driven only by piano-key or canvas gestures (PolySynth, SynthKeyboard,
- * SoundfontPiano, XYPad) are covered by demos.spec.ts page-load smoke instead —
- * their triggers don't map to a simple button and are left for manual listening.
  */
 
 const NO_CLIP = 0.985
@@ -32,23 +30,6 @@ async function clickByName(page: Page, ...patterns: string[]): Promise<void> {
   await page.locator('.vp-doc button, main button').first().click()
 }
 
-async function sampleMaxPeak(page: Page, ms = 3000): Promise<number> {
-  return page.evaluate(async (duration) => {
-    const read = (window as unknown as { __EZ_DEMO_PEAK__?: () => number }).__EZ_DEMO_PEAK__
-    if (!read)
-      return -1
-    let max = 0
-    const end = performance.now() + duration
-    while (performance.now() < end) {
-      const p = read()
-      if (p > max)
-        max = p
-      await new Promise(r => setTimeout(r, 50))
-    }
-    return max
-  }, ms)
-}
-
 interface Demo { path: DemoPage, name: string, trigger: (p: Page) => Promise<void> }
 
 const demos: Demo[] = [
@@ -63,6 +44,8 @@ const demos: Demo[] = [
   { path: 'examples/grainplayer', name: 'GrainPlayer', trigger: p => clickByName(p, 'play', 'start') },
   { path: 'examples/ambient-generator', name: 'Ambient', trigger: p => clickByName(p, 'play', 'start') },
   { path: 'examples/drum-machine', name: 'DrumMachine', trigger: p => clickByName(p, 'play') },
+  { path: 'examples/drum-machine-vanilla', name: 'DrumMachineVanilla', trigger: p => clickByName(p, 'start playback') },
+  { path: 'examples/audio-sprite', name: 'AudioSprite', trigger: p => clickByName(p, 'beep') },
   { path: 'examples/drum-machine-vue', name: 'DrumMachineVue', trigger: p => clickByName(p, 'play') },
   { path: 'examples/transport-sequencer', name: 'TransportSequencer', trigger: p => clickByName(p, '^play$', 'play') },
   { path: 'examples/sampled-drum-kit', name: 'SampledDrumKit', trigger: p => clickByName(p, 'kick', 'snare') },
@@ -73,14 +56,38 @@ const demos: Demo[] = [
 
 for (const demo of demos) {
   test(`${demo.name} — no clip, audible`, async ({ page }) => {
-    await page.goto(demo.path)
-    await page.waitForSelector('.VPContent', { timeout: 10000 })
-    await demo.trigger(page)
-    const max = await sampleMaxPeak(page)
+    // The static HTML already contains Play before the demo module attaches
+    // its handler. Wait for that initial load without priming audio playback.
+    await page.goto(demo.path, { waitUntil: 'networkidle' })
+    // Listen before dispatching the gesture: a one-shot drum transient can
+    // finish while Playwright is waiting for click() to return.
+    const max = await sampleMaxPeak(page, 3000, () => demo.trigger(page))
     // eslint-disable-next-line no-console
     console.log(`[loudness] ${demo.name.padEnd(20)} peak=${max.toFixed(4)}`)
     expect(max, `${demo.name}: meter missing`).toBeGreaterThanOrEqual(0)
     expect(max, `${demo.name}: clipping (peak ${max.toFixed(3)} > ${NO_CLIP})`).toBeLessThanOrEqual(NO_CLIP)
     expect(max, `${demo.name}: inaudible (peak ${max.toFixed(3)} < ${AUDIBLE})`).toBeGreaterThanOrEqual(AUDIBLE)
+  })
+}
+
+// Hold a real input until the audio graph produces samples, then verify the
+// release tail or natural sample decay. A moving playhead alone cannot pass.
+for (const path of ['synth-keyboard', 'polysynth', 'soundfont-piano', 'xy-pad']) {
+  test(`${path} — signal on first gesture, silence after release`, async ({ page }) => {
+    await page.goto(`examples/${path}`, { waitUntil: 'networkidle' })
+    const control = path === 'xy-pad'
+      ? page.getByRole('application')
+      : page.getByRole('button', { name: /^Play C4$/ })
+    await control.hover()
+    const attack = await sampleMaxPeak(page, 350, () => page.mouse.down())
+    let peak = attack
+    await expect.poll(async () => {
+      peak = Math.max(peak, await sampleMaxPeak(page, 200))
+      return peak
+    }).toBeGreaterThan(AUDIBLE)
+    peak = Math.max(peak, await sampleMaxPeak(page, 350))
+    await page.mouse.up()
+    expect(peak).toBeLessThanOrEqual(NO_CLIP)
+    await expect.poll(() => sampleMaxPeak(page, 250), { timeout: 15000 }).toBeLessThan(0.005)
   })
 }

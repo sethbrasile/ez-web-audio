@@ -20,15 +20,26 @@ let _audioContext: AudioContext | null = null
  */
 let _masterDestination: AudioNode | null = null
 
+/** The managed GainNode created lazily by setGlobalVolume()/muteAll(). @internal */
+let _globalGainNode: GainNode | null = null
+/** Last value passed to setGlobalVolume(), restored when muteAll(false) runs. @internal */
+let _globalVolume = 1
+/** Current mute state, applied on top of _globalVolume. @internal */
+let _globalMuted = false
+
 /**
  * Get the current global master destination, or `null` if none is set.
  *
- * Instance constructors call this to decide their default output node. It is
- * exported publicly via the package index as {@link getMasterDestination}.
+ * Exported publicly via the package index as {@link getMasterDestination}.
  * @internal
  */
 export function getMasterDestination(): AudioNode | null {
   return _masterDestination
+}
+
+/** Resolve output without creating or consulting another context's graph. @internal */
+export function getDefaultDestination(context: BaseAudioContext): AudioNode {
+  return _masterDestination?.context === context ? _masterDestination : context.destination
 }
 
 /**
@@ -56,26 +67,26 @@ export function setMasterDestination(node: AudioNode | null): void {
  * @internal
  */
 export function getOrCreateAudioContext(): AudioContext {
-  if (!_audioContext || _audioContext.state === 'closed') {
-    if (_audioContext?.state === 'closed') {
-      console.warn(
-        'ez-web-audio: Previous AudioContext was closed. Creating a new one. '
-        + 'Any sounds created with the old context are now orphaned and should be disposed.',
-      )
-    }
+  if (!_audioContext) {
     _audioContext = new AudioContext()
+  }
+  else if (_audioContext.state === 'closed') {
+    console.warn(
+      'ez-web-audio: Previous AudioContext was closed. Creating a new one. '
+      + 'Any sounds created with the old context are now orphaned and should be disposed.',
+    )
+    const closedContext = _audioContext
+    const oldGain = _globalGainNode
+    _audioContext = new AudioContext()
+    if (oldGain)
+      _globalGainNode = createManagedMasterGain(_audioContext)
+    if (_masterDestination?.context === closedContext)
+      _masterDestination = _masterDestination === oldGain ? _globalGainNode : null
   }
   return _audioContext
 }
 
 // ─── Global Volume / Mute (R2#7) ──────────────────────────────────────────
-
-/** The managed GainNode created lazily by setGlobalVolume()/muteAll(). @internal */
-let _globalGainNode: GainNode | null = null
-/** Last value passed to setGlobalVolume(), restored when muteAll(false) runs. @internal */
-let _globalVolume = 1
-/** Current mute state, applied on top of _globalVolume. @internal */
-let _globalMuted = false
 
 /**
  * Lazily create (or return the existing) managed master GainNode and route it
@@ -91,15 +102,18 @@ let _globalMuted = false
  * @internal
  */
 function getOrCreateManagedMasterGain(): GainNode {
-  if (_globalGainNode)
-    return _globalGainNode
-
   const audioContext = getOrCreateAudioContext()
-  const gain = audioContext.createGain()
+  if (!_globalGainNode) {
+    _globalGainNode = createManagedMasterGain(audioContext)
+    setMasterDestination(_globalGainNode)
+  }
+  return _globalGainNode
+}
+
+function createManagedMasterGain(context: AudioContext): GainNode {
+  const gain = context.createGain()
   gain.gain.value = _globalMuted ? 0 : _globalVolume
-  gain.connect(audioContext.destination)
-  setMasterDestination(gain)
-  _globalGainNode = gain
+  gain.connect(context.destination)
   return gain
 }
 
@@ -127,7 +141,7 @@ export function setGlobalVolume(value: number): void {
   _globalVolume = value
   const gain = getOrCreateManagedMasterGain()
   if (!_globalMuted) {
-    gain.gain.setValueAtTime(value, getOrCreateAudioContext().currentTime)
+    gain.gain.setValueAtTime(value, gain.context.currentTime)
   }
 }
 
@@ -151,7 +165,7 @@ export function setGlobalVolume(value: number): void {
 export function muteAll(muted: boolean): void {
   _globalMuted = muted
   const gain = getOrCreateManagedMasterGain()
-  gain.gain.setValueAtTime(muted ? 0 : _globalVolume, getOrCreateAudioContext().currentTime)
+  gain.gain.setValueAtTime(muted ? 0 : _globalVolume, gain.context.currentTime)
 }
 
 /**
@@ -199,18 +213,19 @@ export async function unlockAudioContext(audioContext: AudioContext): Promise<vo
   const b = document.body
   const events = ['touchstart', 'touchend', 'mousedown', 'keydown']
 
-  function clean(): void {
-    events.forEach(e => b.removeEventListener(e, unlock))
+  let unlock: () => void
+  const unlockPromise = new Promise<void>((resolve, reject) => {
+    // resume() before user activation can stay pending. An eligible gesture
+    // can settle the shared operation even if that first call never resolves.
+    unlock = () => {
+      audioContext.resume().then(resolve, reject)
+    }
+    events.forEach(event => b.addEventListener(event, unlock, false))
+    unlock()
+  }).finally(() => {
+    events.forEach(event => b.removeEventListener(event, unlock))
     _pendingUnlocks.delete(audioContext)
-  }
-
-  async function unlock(): Promise<void> {
-    await audioContext.resume().then(clean)
-  }
-
-  events.forEach(e => b.addEventListener(e, unlock, false))
-
-  const unlockPromise = audioContext.resume()
+  })
   _pendingUnlocks.set(audioContext, unlockPromise)
   return unlockPromise
 }

@@ -76,6 +76,8 @@ export class Sequence extends TypedEventEmitter<SequenceEventMap> {
 
   // Scheduling state
   private transportStartTime = 0
+  private tempoAnchorTime = 0
+  private beatsAtAnchor = 0
   private lastScheduledBeat = -1
   /**
    * Highest event beat pre-scheduled into the *next* loop iteration while
@@ -229,8 +231,7 @@ export class Sequence extends TypedEventEmitter<SequenceEventMap> {
     const beatsPerBar = timeSignature[0]
 
     // Calculate how many beats have elapsed since transport started
-    const elapsedSeconds = currentTime - this.transportStartTime
-    const elapsedBeats = elapsedSeconds * beatsPerSecond
+    const elapsedBeats = this.beatsAtAnchor + (currentTime - this.tempoAnchorTime) * beatsPerSecond
 
     // Calculate the lookahead window in beats
     const lookaheadBeats = lookahead * beatsPerSecond
@@ -368,6 +369,8 @@ export class Sequence extends TypedEventEmitter<SequenceEventMap> {
    */
   _onTransportStart(startTime: number): void {
     this.transportStartTime = startTime
+    this.tempoAnchorTime = startTime
+    this.beatsAtAnchor = 0
     this.lastScheduledBeat = -1
     this.nextIterationScheduledBeat = -1
     this.loopIteration = 0
@@ -395,6 +398,7 @@ export class Sequence extends TypedEventEmitter<SequenceEventMap> {
     }
     // Recalculate startTime so elapsed time picks up where it left off
     this.transportStartTime = resumeTime - pausedElapsed
+    this.tempoAnchorTime = resumeTime
     this._started = true
   }
 
@@ -414,8 +418,15 @@ export class Sequence extends TypedEventEmitter<SequenceEventMap> {
    * Called by Transport.pause() to preserve sequence position.
    * @internal
    */
-  _onTransportPause(_currentTime: number): void {
+  _onTransportPause(currentTime: number): void {
+    this._anchorTempo(currentTime)
     this._started = false
+  }
+
+  /** Save elapsed beats before changing the tempo or pausing. @internal */
+  _anchorTempo(time: number): void {
+    this.beatsAtAnchor += (time - this.tempoAnchorTime) * this.transport.bpm / 60
+    this.tempoAnchorTime = time
   }
 
   // ─── Lifecycle ──────────────────────────────────────────────────────

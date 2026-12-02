@@ -34,6 +34,8 @@ EZ Web Audio is a TypeScript library that wraps the Web Audio API with a simpler
 
 ### Play a Sound
 
+<!-- typecheck -->
+
 ```typescript
 import { createSound } from 'ez-web-audio'
 
@@ -42,6 +44,8 @@ sound.play()
 ```
 
 ### Create a Synthesizer
+
+<!-- typecheck -->
 
 ```typescript
 import { createOscillator } from 'ez-web-audio'
@@ -56,22 +60,26 @@ synth.play()
 
 ### Build a Drum Machine
 
+<!-- typecheck -->
+
 ```typescript
 import { createBeatTrack } from 'ez-web-audio'
 
-const track = await createBeatTrack(['/audio/kick.wav'], { numBeats: 8 })
+const track = await createBeatTrack(['/audio/drum-samples/kick1.wav'], { numBeats: 8 })
 track.setPattern([1, 0, 0, 1, 0, 0, 1, 0])
 track.playActiveBeats(120, 1 / 4) // 120 BPM, quarter notes
 ```
 
 ### Apply Effects
 
+<!-- typecheck -->
+
 ```typescript
 import { createDelay, createReverb, createSound } from 'ez-web-audio'
 
-const sound = await createSound('/audio/guitar.mp3')
-const delay = createDelay({ time: 0.3, feedback: 0.4, wet: 0.3 })
-const reverb = createReverb({ decay: 2.5, wet: 0.2 })
+const sound = await createSound('/audio/short-music.mp3')
+const delay = createDelay({ time: 0.3, feedback: 0.4, mix: 0.3 })
+const reverb = createReverb({ decay: 2.5, mix: 0.2 })
 sound.addEffect(delay)
 sound.addEffect(reverb)
 sound.play()

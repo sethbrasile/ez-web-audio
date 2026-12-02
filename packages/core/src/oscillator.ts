@@ -97,6 +97,26 @@ const FILTERS: BiquadFilterType[] = [
   'allpass',
 ]
 
+type SourceListener = (source: OscillatorNode) => void
+const sourceListeners = new WeakMap<Oscillator, Set<SourceListener>>()
+
+/**
+ * Follow the single-use native source before each note starts.
+ * @internal
+ */
+export function onOscillatorSourceChange(target: Oscillator, listener: SourceListener): () => void {
+  let listeners = sourceListeners.get(target)
+  if (!listeners) {
+    listeners = new Set()
+    sourceListeners.set(target, listeners)
+  }
+  listeners.add(listener)
+  return () => {
+    if (listeners.delete(listener) && !listeners.size)
+      sourceListeners.delete(target)
+  }
+}
+
 /**
  * Synthesizer that generates audio from oscillator waveforms.
  *
@@ -204,9 +224,10 @@ export class Oscillator extends BaseSound {
       throw new ValidationError(`Oscillator frequency must be greater than 0. Received: ${this.freq}`)
     }
 
-    // This is just to keep the null checks down, this oscillator instance will never be used
-    // Because it's created again when connections are established in wireConnections
+    // Pre-play connections calculate their depth from these intrinsic values.
     this.audioSourceNode = audioContext.createOscillator()
+    this.audioSourceNode.frequency.value = this.freq
+    this.audioSourceNode.detune.value = options?.detune ?? 0
     this.controller = new OscillatorController(this.audioSourceNode, this.gainNode, this.pannerNode)
 
     if (options && options.gain !== undefined)
@@ -318,7 +339,7 @@ export class Oscillator extends BaseSound {
    * The GainNode is reused across plays to keep cached references from `getGainNode()` stable.
    * @protected
    */
-  protected setup(): void {
+  protected setup(startTime = this.audioContext.currentTime): void {
     // Cancel any stale future-stop state-flip timeout from a superseded
     // stopAt()/stopIn() call — without this, a retrigger before the
     // scheduled stop time could have its fresh `_isPlaying = true` clobbered
@@ -367,14 +388,16 @@ export class Oscillator extends BaseSound {
     // Create a new oscillator on every play (OscillatorNode is single-use per Web Audio spec)
     const oscillator = this.audioContext.createOscillator()
     oscillator.type = this.type || 'sine'
-    oscillator.frequency.setValueAtTime(this.freq || 440, this.audioContext.currentTime)
+    // Set the intrinsic pitch before start so the oscillator's first render
+    // quantum uses the requested frequency, including a sub-quantum start.
+    oscillator.frequency.value = this.freq || 440
+    oscillator.frequency.setValueAtTime(oscillator.frequency.value, startTime)
     this.audioSourceNode = oscillator
 
     // Cancel any scheduled values on the existing gain node instead of replacing it.
     // Restore _targetGain (user's intended gain) rather than gainNode.gain.value which
     // may be 0 after an anti-click fade-out from a previous stop().
-    this.gainNode.gain.cancelScheduledValues(this.audioContext.currentTime)
-    this.gainNode.gain.setValueAtTime(this._targetGain, this.audioContext.currentTime)
+    this.resetGainForPlayback(startTime)
 
     // give the controller the new oscillator node (gain node is stable)
     this.controller.updateAudioSource(oscillator)
@@ -387,7 +410,12 @@ export class Oscillator extends BaseSound {
 
     // wire everything up (connects source to effect chain)
     this.wireConnections()
-    this.controller.setValuesAtTimes()
+    this.controller.setValuesAtTimes(startTime)
+    const listeners = sourceListeners.get(this)
+    if (listeners) {
+      for (const listener of listeners)
+        listener(oscillator)
+    }
   }
 
   /**

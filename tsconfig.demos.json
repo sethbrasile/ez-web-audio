@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["vite/client"] },
+  "vueCompilerOptions": { "strictTemplates": true, "dataAttributes": ["data-*"] },
+  "include": ["docs/.vitepress/theme/**/*.ts", "docs/.vitepress/theme/**/*.vue"]
+}

@@ -8,7 +8,7 @@ on:
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       id-token: write # Required for npm provenance
       contents: read
@@ -49,6 +49,9 @@ jobs:
       - name: Run unit tests
         run: pnpm test
 
+      - name: Verify the packed packages and standalone consumer
+        run: pnpm test:packages
+
       - name: Build library and docs
         run: pnpm build
 
@@ -57,6 +60,8 @@ jobs:
 
       - name: Run E2E tests
         run: pnpm test:e2e
+        env:
+          DOCS_PREVIEW: '1'
 
       - name: Publish all packages
         run: pnpm -r publish --access public --no-git-checks

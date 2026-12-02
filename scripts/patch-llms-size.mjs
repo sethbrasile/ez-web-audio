@@ -38,8 +38,14 @@ walkDir(distDir, (filePath) => {
   }
 
   const content = readFileSync(filePath, 'utf-8')
-  if (content.includes(placeholder)) {
-    writeFileSync(filePath, content.replaceAll(placeholder, replacement), 'utf-8')
+  let patched = content.replaceAll(placeholder, replacement)
+  if (filePath.endsWith('.html')) {
+    // Place the build value outside Vue's root, including on the homepage.
+    // Components rendered later by client-side navigation share this value.
+    patched = patched.replace(/<html\b(?: data-llms-full-size="[^"]*")?/, `<html data-llms-full-size="${replacement}"`)
+  }
+  if (patched !== content) {
+    writeFileSync(filePath, patched, 'utf-8')
     patchedCount++
   }
 })

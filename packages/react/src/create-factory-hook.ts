@@ -1,10 +1,6 @@
+import type { Disposable } from './dispose-resource'
 import { useCallback, useEffect, useRef, useState } from 'react'
-
-/** Minimal shape reset() probes for on the outgoing instance before discarding it. */
-interface MaybeDisposable {
-  stop?: () => void
-  dispose?: () => void
-}
+import { disposeResource } from './dispose-resource'
 
 export interface UseFactoryReturn<T, A extends unknown[]> {
   instance: T | null
@@ -12,6 +8,15 @@ export interface UseFactoryReturn<T, A extends unknown[]> {
   error: Error | null
   load: (...args: A) => Promise<T>
   reset: () => void
+}
+
+function releaseDiscarded<T>(discarded: Set<T>, current: T | null): void {
+  const batch = [...discarded]
+  discarded.clear()
+  for (const resource of batch) {
+    if (resource != null && resource !== current)
+      disposeResource(resource as Disposable, 'reset')
+  }
 }
 
 export function createFactoryHook<T, A extends unknown[]>(
@@ -23,6 +28,7 @@ export function createFactoryHook<T, A extends unknown[]>(
     const [error, setError] = useState<Error | null>(null)
     const pending = useRef<Promise<T> | null>(null)
     const created = useRef<T | null>(null)
+    const discarded = useRef(new Set<T>())
     const mounted = useRef(true)
     useEffect(() => {
       mounted.current = true
@@ -32,7 +38,7 @@ export function createFactoryHook<T, A extends unknown[]>(
     }, [])
 
     const load = useCallback((...args: A): Promise<T> => {
-      if (created.current)
+      if (created.current !== null)
         return Promise.resolve(created.current)
       if (pending.current)
         return pending.current
@@ -40,55 +46,52 @@ export function createFactoryHook<T, A extends unknown[]>(
         setLoading(true)
         setError(null)
       }
-      pending.current = factory(...args)
+      // Invoke during the gesture, and normalize a synchronous factory throw.
+      const request: Promise<T> = new Promise<T>(resolve => resolve(factory(...args)))
         .then((c) => {
+          if (pending.current !== request) {
+            // An overlapping replacement can resolve to the same object.
+            // Its identity is known only after the current load settles.
+            discarded.current.add(c)
+            if (!pending.current)
+              releaseDiscarded(discarded.current, created.current)
+            throw new DOMException('Load was reset', 'AbortError')
+          }
           created.current = c
           if (mounted.current)
-            setInstance(c)
+            setInstance(() => c)
           return c
         })
         .catch((e) => {
           const err = e instanceof Error ? e : new Error(String(e))
-          if (mounted.current)
+          if (pending.current === request && mounted.current)
             setError(err)
           throw err
         })
         .finally(() => {
-          if (mounted.current)
-            setLoading(false)
-          pending.current = null
+          if (pending.current === request) {
+            pending.current = null
+            releaseDiscarded(discarded.current, created.current)
+            if (mounted.current)
+              setLoading(false)
+          }
         })
-      return pending.current
+      pending.current = request
+      return request
     }, [])
 
     const reset = useCallback((): void => {
-      // R17#1: reset() previously just nulled the ref, orphaning whatever
-      // live Worker/timer/node graph the outgoing instance held (Transport,
-      // GrainPlayer, LFO, PolySynth, Sequence, Sprite, ...). Mirrors
-      // useCleanup()'s disposeAll() — stop() then dispose(), each wrapped so
-      // a misbehaving instance can't stop reset() from completing.
-      const outgoing = created.current as unknown as MaybeDisposable | null
-      if (outgoing) {
-        try {
-          outgoing.stop?.()
-        }
-        catch (e) {
-          console.warn('[ez-web-audio/react] stop() failed during reset():', e)
-        }
-        try {
-          outgoing.dispose?.()
-        }
-        catch (e) {
-          console.warn('[ez-web-audio/react] dispose() failed during reset():', e)
-        }
-      }
-
+      const outgoing = created.current
+      pending.current = null
+      releaseDiscarded(discarded.current, outgoing)
       created.current = null
       if (mounted.current) {
         setInstance(null)
         setError(null)
+        setLoading(false)
       }
-      pending.current = null
+      if (outgoing != null)
+        disposeResource(outgoing as Disposable, 'reset')
     }, [])
 
     return { instance, loading, error, load, reset }

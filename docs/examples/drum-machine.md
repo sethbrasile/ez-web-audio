@@ -30,19 +30,22 @@ Step sequencer drum machine with kick, snare, and hi-hat tracks. 16-step grid wi
 
 ## Quick Start
 
+Call `startKick()` from a Play button’s click handler. This pattern hits the kick on the first sixteenth note of each beat and leaves three rests before the next hit.
+
+<!-- typecheck -->
+
 ```typescript
 import { createBeatTrack } from 'ez-web-audio'
 
-const kick = await createBeatTrack(['/audio/kick1.wav'], { numBeats: 16 })
-
-// Set a four-on-the-floor pattern
-kick.beats[0].active = true
-kick.beats[4].active = true
-kick.beats[8].active = true
-kick.beats[12].active = true
-
-kick.playBeats(120, 1 / 16) // 120 BPM, sixteenth notes
+export async function startKick(sampleUrl: string) {
+  const kick = await createBeatTrack([sampleUrl], { numBeats: 16 })
+  kick.setPattern([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0])
+  kick.playActiveBeats(120, 1 / 16)
+  return kick
+}
 ```
+
+Use the URL of a kick sample your app serves, such as `/audio/drum-samples/kick1.wav` for a copy of this site’s [kick drum](/audio/drum-samples/kick1.wav). Keep the returned track so the Stop button can call `kick.stop()`. Call `kick.dispose()` when removing the instrument.
 
 ## Visual Sync
 
@@ -55,150 +58,23 @@ The playhead highlighting in the demo above works because each Beat object has p
 
 Both reset to `false` automatically after `duration` ms (default 100ms). No manual bookkeeping needed.
 
-In frameworks with reactive proxies (Vue, Solid, etc.), wrap beats to make these properties trigger re-renders:
-
-```typescript
-const kick = await createBeatTrack(['/audio/kick1.wav'], {
-  numBeats: 16,
-  wrapWith: beat => reactive(beat) // Vue's reactive()
-})
-```
-
-Then bind directly in your template — no event listeners, no setTimeout, no separate state:
-
-```vue
-<button
-  v-for="(beat, i) in kick.beats"
-  @click="beat.active = !beat.active"
-  :class="{ active: beat.active, current: beat.currentTimeIsPlaying }"
-/>
-```
-
-BeatTrack also emits `beat` events for framework-agnostic use (vanilla JS, React, etc.) — see [Advanced: Event-Based Sync](#advanced-event-based-sync) below.
-
 ## Full Vue Example
 
-Here's a complete drum machine — the Beat objects ARE the state:
-
-```vue
-<script setup lang="ts">
-import { onUnmounted, reactive, ref, watch } from 'vue'
-
-const playing = ref(false)
-const bpm = ref(120)
-const tracks = ref<{ name: string, beatTrack: any }[]>([])
-
-async function init() {
-  const { createBeatTrack } = await import('ez-web-audio')
-
-  const kick = await createBeatTrack(['/audio/kick1.wav'], {
-    numBeats: 16,
-    wrapWith: beat => reactive(beat),
-  })
-  const snare = await createBeatTrack(['/audio/snare1.wav'], {
-    numBeats: 16,
-    wrapWith: beat => reactive(beat),
-  })
-
-  // Default pattern
-  ;[0, 4, 8, 12].forEach(i => kick.beats[i].active = true)
-  ;[4, 12].forEach(i => snare.beats[i].active = true)
-
-  tracks.value = [
-    { name: 'Kick', beatTrack: kick },
-    { name: 'Snare', beatTrack: snare },
-  ]
-}
-
-async function toggle() {
-  if (!tracks.value.length)
-    await init()
-
-  if (playing.value) {
-    tracks.value.forEach(t => t.beatTrack.stop())
-    playing.value = false
-  }
-  else {
-    tracks.value.forEach(t => t.beatTrack.playBeats(bpm.value, 1 / 16))
-    playing.value = true
-  }
-}
-
-watch(bpm, (val) => {
-  tracks.value.forEach(t => t.beatTrack.setTempo(val))
-})
-
-onUnmounted(() => {
-  tracks.value.forEach((t) => {
-    try { t.beatTrack.stop() }
-    catch {}
-  })
-})
-</script>
-
-<template>
-  <div class="drum-machine">
-    <button @click="toggle">
-      {{ playing ? 'Stop' : 'Play' }}
-    </button>
-
-    <label>BPM: {{ bpm }}
-      <input v-model.number="bpm" type="range" min="60" max="200">
-    </label>
-
-    <div v-for="track in tracks" :key="track.name" class="track-row">
-      <span>{{ track.name }}</span>
-
-      <button
-        v-for="(beat, i) in track.beatTrack.beats"
-        :key="i"
-        :class="{
-          active: beat.active,
-          current: beat.currentTimeIsPlaying,
-        }"
-        @click="beat.active = !beat.active"
-      />
-    </div>
-  </div>
-</template>
-```
+`useBeatTrack()` supplies reactive beats to a Vue template. Bind a step button’s pressed state to `beat.active` and its playhead highlight to `beat.currentTimeIsPlaying`. The [complete Vue component](/examples/drum-machine-vue#complete-example) includes the editable grid, first-click loading and cleanup on unmount.
 
 ## Advanced: Event-Based Sync
 
-For frameworks without reactive proxies (vanilla JS, React), use `beat` events instead. Events fire in sync with the audio using AudioContext-aware timing:
-
-```typescript
-kick.on('beat', (e) => {
-  const { beatIndex, active } = e.detail
-  highlightStep(beatIndex)
-  if (active)
-    flashPad(beatIndex)
-})
-```
+A standalone `BeatTrack` emits a `beat` event for every step. Use `event.detail.beatIndex` to move the highlight and `event.detail.active` to distinguish a hit from a rest. The [vanilla TypeScript example](/examples/drum-machine-vanilla#build-a-step-row) updates the buttons in its own row.
 
 ## Round-Robin Playback
 
-Pass multiple sample URLs to prevent the "machine gun" effect:
-
-```typescript
-const kick = await createBeatTrack([
-  '/audio/kick1.wav',
-  '/audio/kick2.wav',
-  '/audio/kick3.wav',
-], { numBeats: 16 })
-
-// Each active beat cycles through samples automatically
-kick.play() // kick1.wav
-kick.play() // kick2.wav
-kick.play() // kick3.wav
-kick.play() // kick1.wav (wraps around)
-```
+For a little variation between hits, pass several recordings of the same drum to `createBeatTrack()`. The demo cycles through `kick1.wav`, `kick2.wav` and `kick3.wav` in the `audio/drum-samples` directory. Each active step advances to the next recording.
 
 ## Integration Pattern Examples
 
 These pages build on the drum machine concept with full implementations showing different UI sync approaches:
 
-- **[Vue Reactive Pattern](/examples/drum-machine-vue)** — Beat properties drive UI directly via `wrapWith: reactive()`. No event listeners needed for visual sync. Includes mute/solo controls demonstrating direct Beat property manipulation.
+- **[Vue Reactive Pattern](/examples/drum-machine-vue)** — Beat properties drive UI directly via `useBeatTrack()`. No event listeners needed for visual sync. Includes mute/solo controls demonstrating direct Beat property manipulation.
 - **[Vanilla TS Events](/examples/drum-machine-vanilla)** — `track.on('beat', ...)` drives DOM updates. Framework-agnostic pattern for React, vanilla JS, or any environment without reactive proxies.
 
 ## API Reference
@@ -207,7 +83,8 @@ These pages build on the drum machine concept with full implementations showing 
 |---|---|
 | `createBeatTrack(urls, { numBeats })` | Create a step sequencer with sample variations |
 | `beats[i].active` | Toggle individual beats on/off |
-| `playBeats(bpm, noteValue)` | Start looping playback |
+| `playActiveBeats(bpm, noteValue)` | Loop the pattern, sounding its active steps |
+| `playBeats(bpm, noteValue)` | Play every step |
 | `stop()` | Stop and reset to beginning |
 | `pause()` / `resume()` | Pause/resume from current position |
 | `setTempo(bpm)` | Change tempo while playing |

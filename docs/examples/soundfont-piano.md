@@ -1,6 +1,6 @@
 ---
 title: Soundfont Piano - Play Piano Samples in the Browser
-description: Play realistic piano sounds using soundfont samples loaded from base64-encoded audio. Multi-octave keyboard with velocity-sensitive playback.
+description: Play realistic piano sounds using soundfont samples loaded from base64-encoded audio. Multi-octave keyboard using your mouse or keyboard.
 ---
 
 # Soundfont Piano
@@ -17,7 +17,7 @@ import SoundfontPiano from '../.vitepress/theme/components/SoundfontPiano.vue'
 
 <llm-only>
 
-Multi-octave piano keyboard using base64-encoded soundfont samples. Click keys or use keyboard input for velocity-sensitive playback.
+Multi-octave piano keyboard using base64-encoded soundfont samples. Click a key or press the corresponding letter to play its recorded piano note.
 
 </llm-only>
 
@@ -46,6 +46,8 @@ A soundfont is a collection of pre-recorded instrument samples mapped to differe
 
 The `createFont()` function loads a soundfont file and creates playable notes:
 
+<!-- typecheck -->
+
 ```typescript
 import { createFont } from 'ez-web-audio'
 
@@ -54,7 +56,7 @@ const piano = await createFont('/audio/piano.js')
 // Play notes by identifier (note name + octave)
 piano.play('C4') // Middle C
 piano.play('E4') // E above middle C
-piano.play('G4') // G major chord with C4
+piano.play('G4') // Completes the C major chord
 
 // Get a specific note for advanced control
 const note = piano.getNote('A4')

@@ -2,11 +2,11 @@ import type { PolySynth, VoiceHandle } from 'ez-web-audio'
 import type { ReactElement } from 'react'
 import { useCleanup, useOscillator, usePolySynth, useSound } from '@ez-web-audio/react'
 import { frequencyMap } from 'ez-web-audio'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 // Absolute URL because this app is standalone (not served alongside the
 // ez-web-audio docs site, which hosts its demo assets under /audio/).
-const CLICK_URL = 'https://sethbrasile.github.io/ez-web-audio/audio/click.mp3'
+const CLICK_URL = import.meta.env.VITE_CLICK_URL || 'https://sethbrasile.github.io/ez-web-audio/audio/click.mp3'
 
 const KEYS: { note: string, frequency: number }[] = [
   { note: 'C4', frequency: frequencyMap.C4 },
@@ -22,19 +22,21 @@ const KEYS: { note: string, frequency: number }[] = [
  * until the button is pressed — that first click is also what satisfies the
  * browser's "audio needs a user gesture" requirement.
  */
+// #region click-sound
 function ClickSound(): ReactElement {
   const { instance, loading, error, load } = useSound()
   const cleanup = useCleanup()
+  const [playbackError, setPlaybackError] = useState('')
 
   async function handleClick(): Promise<void> {
-    if (instance) {
-      // Already loaded — just replay it.
-      instance.play()
-      return
+    try {
+      setPlaybackError('')
+      const sound = instance ?? cleanup.register(await load(CLICK_URL))
+      await sound.play()
     }
-    const sound = await load(CLICK_URL)
-    cleanup.register(sound) // stopped/disposed automatically on unmount
-    sound.play()
+    catch (err) {
+      setPlaybackError(err instanceof Error ? err.message : 'Could not play the sample.')
+    }
   }
 
   return (
@@ -43,10 +45,12 @@ function ClickSound(): ReactElement {
       <button type="button" onClick={handleClick} disabled={loading}>
         {loading ? 'Loading…' : 'Play Click'}
       </button>
-      {error && <p className="error">{error.message}</p>}
+      {(error || playbackError) && <p role="alert">{error?.message ?? playbackError}</p>}
     </section>
   )
 }
+
+// #endregion click-sound
 
 /**
  * Section 2 — `useOscillator` play/stop toggle.
@@ -54,29 +58,31 @@ function ClickSound(): ReactElement {
  * A sawtooth at A4 (440Hz) with a short ADSR envelope, matching the idiomatic
  * envelope shape used throughout the docs (see /examples/synthesis).
  */
+// #region oscillator-toggle
 function OscillatorToggle(): ReactElement {
   const { instance, loading, error, load } = useOscillator()
   const cleanup = useCleanup()
   const [playing, setPlaying] = useState(false)
 
+  const [playbackError, setPlaybackError] = useState('')
+
   async function handleClick(): Promise<void> {
-    let osc = instance
-    if (!osc) {
-      osc = await load({
-        frequency: 440, // A4
+    try {
+      setPlaybackError('')
+      const osc = instance ?? cleanup.register(await load({
+        frequency: 440,
         type: 'sawtooth',
         envelope: { attack: 0.01, decay: 0.2, sustain: 0.5, release: 0.3 },
-      })
-      cleanup.register(osc)
-    }
+      }))
 
-    if (playing) {
-      await osc.stop()
-      setPlaying(false)
+      if (playing)
+        await osc.stop()
+      else
+        await osc.play()
+      setPlaying(!playing)
     }
-    else {
-      await osc.play()
-      setPlaying(true)
+    catch (err) {
+      setPlaybackError(err instanceof Error ? err.message : 'Could not play the oscillator.')
     }
   }
 
@@ -86,47 +92,60 @@ function OscillatorToggle(): ReactElement {
       <button type="button" onClick={handleClick} disabled={loading}>
         {loading ? 'Loading…' : playing ? 'Stop' : 'Play A4 Sawtooth'}
       </button>
-      {error && <p className="error">{error.message}</p>}
+      {(error || playbackError) && <p role="alert">{error?.message ?? playbackError}</p>}
     </section>
   )
 }
+
+// #endregion oscillator-toggle
 
 /**
  * Section 3 — `usePolySynth` three-key mini keyboard.
  *
  * PolySynth has no built-in noteOn/noteOff API — instead `synth.play(...)`
  * returns a `VoiceHandle` per note, and `handle.stop()` releases that one
- * voice. We keep a ref (not state — it's an imperative handle registry, not
- * render data) mapping note name -> VoiceHandle so pointerup can release the
- * exact voice that pointerdown started.
+ * voice. Each pointer can release its note while the synth is loading.
  */
+// #region mini-keyboard
 function MiniKeyboard(): ReactElement {
-  const { instance, loading, error, load } = usePolySynth()
-  const cleanup = useCleanup()
-  const handles = useRef(new Map<string, VoiceHandle>())
+  const { instance, error, load } = usePolySynth()
+  const { register } = useCleanup()
+  const presses = useRef(new Map<number, { voice?: VoiceHandle }>())
+  useEffect(() => {
+    const held = presses.current
+    return () => held.clear()
+  }, [])
 
-  async function ensureSynth(): Promise<PolySynth> {
-    if (instance)
-      return instance
-    const synth = await load({
-      type: 'triangle',
-      envelope: { attack: 0.01, decay: 0.2, sustain: 0.5, release: 0.3 },
-    })
-    cleanup.register(synth)
-    return synth
-  }
+  async function noteOn(pointerId: number, frequency: number): Promise<void> {
+    const held = presses.current
+    if (held.has(pointerId))
+      return
+    const press: { voice?: VoiceHandle } = {}
+    held.set(pointerId, press)
 
-  async function noteOn(note: string, frequency: number): Promise<void> {
-    const synth = await ensureSynth()
-    handles.current.set(note, synth.play({ frequency }))
-  }
-
-  function noteOff(note: string): void {
-    const handle = handles.current.get(note)
-    if (handle) {
-      void handle.stop()
-      handles.current.delete(note)
+    let synth: PolySynth
+    try {
+      synth = instance ?? register(await load({
+        type: 'triangle',
+        envelope: { attack: 0.01, decay: 0.2, sustain: 0.5, release: 0.3 },
+      }))
     }
+    catch {
+      // The hook exposes the load failure in error for the alert below.
+      if (held.get(pointerId) === press)
+        held.delete(pointerId)
+      return
+    }
+
+    // A later press can reuse the same pointer ID.
+    if (held.get(pointerId) === press)
+      press.voice = synth.play({ frequency })
+  }
+
+  function noteOff(pointerId: number): void {
+    const press = presses.current.get(pointerId)
+    presses.current.delete(pointerId)
+    void press?.voice?.stop()
   }
 
   return (
@@ -137,13 +156,10 @@ function MiniKeyboard(): ReactElement {
           <button
             key={note}
             type="button"
-            disabled={loading}
-            // pointerdown/up (not click) so holding the key sustains the
-            // note and releasing it — even by dragging off the button —
-            // reliably stops the voice.
-            onPointerDown={() => noteOn(note, frequency)}
-            onPointerUp={() => noteOff(note)}
-            onPointerLeave={() => noteOff(note)}
+            onPointerDown={event => noteOn(event.pointerId, frequency)}
+            onPointerUp={event => noteOff(event.pointerId)}
+            onPointerLeave={event => noteOff(event.pointerId)}
+            onPointerCancel={event => noteOff(event.pointerId)}
           >
             {note}
           </button>
@@ -153,6 +169,7 @@ function MiniKeyboard(): ReactElement {
     </section>
   )
 }
+// #endregion mini-keyboard
 
 export default function App(): ReactElement {
   return (

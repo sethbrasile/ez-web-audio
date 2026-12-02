@@ -108,6 +108,23 @@ describe('useEnsureLoaded', () => {
     expect(result.error.value).toBe('Failed to load audio')
   })
 
+  it('prevents a waiting click handler from starting playback after unmount', async () => {
+    let finish!: () => void
+    const load = vi.fn(() => new Promise<void>((resolve) => {
+      finish = resolve
+    }))
+    const { result, unmount } = mount(() => useEnsureLoaded(load))
+    const pending = result.ensureLoaded()
+
+    unmount()
+    finish()
+
+    expect(await pending).toBe(false)
+    expect(result.loaded.value).toBe(false)
+    expect(await result.ensureLoaded()).toBe(false)
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
   it('a failed attempt can be retried and succeed, clearing error', async () => {
     const load = vi.fn()
       .mockRejectedValueOnce(new Error('first failure'))

@@ -17,44 +17,37 @@ Experiment with different waveforms and frequencies. The note name updates in re
 
 <llm-only>
 
-Interactive oscillator demo: select waveform type (sine, square, sawtooth, triangle), adjust frequency with a slider, and hear the result in real time. Includes lowpass, highpass, and bandpass filter controls.
+Select a waveform and press Play. Adjust the frequency to hear the pitch change and see the nearest note, or adjust the gain to change the volume.
 
 </llm-only>
 
 ### Code
 
+<!-- typecheck -->
+
 ```typescript
 import { createOscillator } from 'ez-web-audio'
 
-const synth = await createOscillator({
-  frequency: 440, // A4 note
-  type: 'sine' // Waveform type
-})
-synth.changeGainTo(0.3)
-synth.play()
+// Call from a Play button, with a frequency slider and its note readout.
+export async function playTone(slider: HTMLInputElement, label: HTMLOutputElement) {
+  const synth = await createOscillator({ frequency: slider.valueAsNumber, type: 'sine' })
+  synth.changeGainTo(0.3)
 
-// Update frequency from a slider — changes are instant
-frequencySlider.addEventListener('input', (e) => {
-  const freq = Number(e.target.value)
-  synth.update('frequency').to(freq).as('ratio')
+  function updatePitch() {
+    const hz = slider.valueAsNumber
+    synth.update('frequency').to(hz).as('ratio')
+    const midi = Math.round(69 + 12 * Math.log2(hz / 440))
+    const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+    label.value = names[(midi % 12 + 12) % 12] + (Math.floor(midi / 12) - 1)
+  }
 
-  // Display the nearest note name
-  noteLabel.textContent = frequencyToNote(freq) // e.g. "A4"
-})
-
-// Stop after 1 second
-setTimeout(() => synth.stop(), 1000)
-```
-
-The note name display uses a simple formula to find the nearest note from any frequency:
-
-```typescript
-function frequencyToNote(freq: number): string {
-  const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-  const semitones = 12 * Math.log2(freq / 440)
-  const noteIndex = Math.round(semitones + 9) % 12
-  const octave = Math.floor((Math.round(semitones + 9) + 48) / 12)
-  return `${notes[noteIndex < 0 ? noteIndex + 12 : noteIndex]}${octave}`
+  updatePitch()
+  slider.addEventListener('input', updatePitch)
+  await synth.play()
+  return () => {
+    slider.removeEventListener('input', updatePitch)
+    synth.dispose()
+  }
 }
 ```
 
@@ -105,6 +98,8 @@ Note On  Peak              Note Off  End
 | **Release** | Time from note-off to silence | 0.1s - 3s |
 
 ### Using Envelopes
+
+<!-- typecheck -->
 
 ```typescript
 import { createOscillator } from 'ez-web-audio'
@@ -201,8 +196,10 @@ Oscillator frequency is specified in Hertz (Hz). Here are common musical frequen
 
 EZ Web Audio includes a complete frequency map for all standard notes:
 
+<!-- typecheck -->
+
 ```typescript
-import { frequencyMap } from 'ez-web-audio'
+import { createOscillator, frequencyMap } from 'ez-web-audio'
 
 // Access frequencies by note name
 console.log(frequencyMap.A4) // 440
@@ -223,6 +220,8 @@ g4.play()
 
 For more complex music, use the Note class:
 
+<!-- typecheck -->
+
 ```typescript
 import { createNotes } from 'ez-web-audio'
 
@@ -230,17 +229,21 @@ const notes = createNotes()
 
 // Find a specific note
 const a4 = notes.find(n => n.frequency === 440)
-console.log(a4.letter) // 'A'
-console.log(a4.octave) // 4
-console.log(a4.accidental) // ''
+if (a4) {
+  console.log(a4.letter) // 'A'
+  console.log(a4.octave) // '4'
+  console.log(a4.accidental) // ''
+}
 
 // Find C#4
-const cSharp4 = notes.find(n => n.letter === 'C' && n.accidental === '#' && n.octave === 4)
+const cSharp4 = notes.find(n => n.letter === 'C' && n.accidental === '#' && n.octave === '4')
 ```
 
 ## Adding Filters
 
 Shape the oscillator tone with filters:
+
+<!-- typecheck -->
 
 ```typescript
 import { createFilterEffect, createOscillator } from 'ez-web-audio'
@@ -294,11 +297,13 @@ Oscillators can be quite loud. Start with a gain of 0.3-0.5 to protect your ears
 
 ## Building a Simple Keyboard
 
+<!-- typecheck -->
+
 ```typescript
 import { createOscillator, frequencyMap } from 'ez-web-audio'
 
-const keys = ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5']
-const oscillators = new Map()
+const keys = ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5'] as const
+const oscillators = new Map<string, Awaited<ReturnType<typeof createOscillator>>>()
 
 // Create an oscillator for each key
 async function setup() {

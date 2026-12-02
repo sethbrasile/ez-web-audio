@@ -21,18 +21,15 @@ All sound classes share common functionality from `BaseSound`: volume control (g
 
 ## Sound: One-Shot Playback
 
-**Use Sound for:** Short audio files that may play multiple times simultaneously.
+**Use Sound for:** Short clips such as button clicks, game cues and drum hits.
 
 ```typescript
 const click = await createSound('/sounds/click.mp3')
 
-// Each play() creates a new AudioBufferSourceNode — overlaps freely
-click.play()
-click.play()
 click.play()
 ```
 
-Each `play()` creates a new `AudioBufferSourceNode` and cleans it up when finished. Perfect for UI feedback, game SFX, and drum samples.
+If you call `play()` again while the clip is playing, the previous hit fades out as the new hit starts. Use a separate `Sound` instance for each hit you want to hear through to its end.
 
 ### Looping
 

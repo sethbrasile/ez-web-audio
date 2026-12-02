@@ -139,11 +139,11 @@ async function togglePlay() {
     if (!(await ensureLoaded()))
       return
     if (playing.value) {
-      grainPlayer.value?.stop()
-      playing.value = false
-      stopOverlayLoop()
+      stopPlayback()
     }
     else {
+      if (position.value === 1)
+        applyPointerPosition(0)
       grainPlayer.value?.play()
       playing.value = true
       startOverlayLoop()
@@ -152,6 +152,12 @@ async function togglePlay() {
   catch (e) {
     error.value = e instanceof Error ? e.message : 'Audio error'
   }
+}
+
+function stopPlayback() {
+  grainPlayer.value?.stop()
+  playing.value = false
+  stopOverlayLoop()
 }
 
 function onLoopChange() {
@@ -296,7 +302,15 @@ function startOverlayLoop() {
     if (playing.value && lastFrameTime > 0 && !isDragging.value && grainPlayer.value) {
       const dt = (timestamp - lastFrameTime) / 1000
       const advance = (dt * speed.value) / bufferDurationSeconds
-      position.value = (position.value + advance) % 1
+      const next = position.value + advance
+      if (next >= 1 && !loop.value) {
+        position.value = 1
+        grainPlayer.value.position = 1
+        stopPlayback()
+        drawOverlay()
+        return
+      }
+      position.value = next % 1
       grainPlayer.value.position = position.value
     }
     lastFrameTime = timestamp

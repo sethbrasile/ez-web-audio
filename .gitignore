@@ -61,3 +61,5 @@ test-results/
 .dolt/
 *.db
 .beads-credential-key
+/docs/public/demos/react-basic/
+.pnpm-store/

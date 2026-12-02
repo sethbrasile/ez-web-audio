@@ -17,7 +17,7 @@ import GrainPlayerDemo from '../.vitepress/theme/components/GrainPlayerDemo.vue'
 
 <llm-only>
 
-Interactive granular synthesis demo with a waveform canvas showing the audio buffer. Click or drag to set the grain read position. Controls include pitch (semitones, independent of speed), playback speed (independent of pitch), grain size, overlap, and jitter. Preset buttons provide ready-made textures: Normal, Freeze, Slow Motion, Choppy, and Pitched. Play/Stop button triggers continuous granular playback.
+Interactive granular synthesis demo with a waveform canvas showing the audio buffer. Click or drag to set the grain read position. Controls include pitch (semitones, independent of speed), playback speed (independent of pitch), grain size, overlap, and jitter. The presets are Smooth Pad, Choppy, Scatter, and Freeze. Play/Stop button triggers continuous granular playback.
 
 </llm-only>
 
@@ -26,6 +26,8 @@ Interactive granular synthesis demo with a waveform canvas showing the audio buf
 The `createGrainPlayer()` function reads tiny overlapping slices of audio (called **grains**) and plays them back continuously. Because each grain is independently pitch-shifted, the overall pitch can change without affecting how fast the buffer is being read -- and vice versa.
 
 ### Key API
+
+<!-- typecheck -->
 
 ```typescript
 import { createGrainPlayer, createSound } from 'ez-web-audio'
@@ -53,6 +55,7 @@ grain.grainSize = 0.2 // larger grains = smoother texture
 | **Waveform canvas** | Click or drag to set the grain read position |
 | **Pitch** | Shifts pitch in semitones without changing speed |
 | **Speed** | Advances the read position faster or slower without changing pitch |
+| **Loop** | When enabled, the playhead wraps to the start. Turn it off to stop at the end of the sample. Press Play again to replay from the start. |
 | **Grain Size** | Larger = smoother; smaller = more granular artifacts |
 | **Overlap** | Crossfade between grains for smoother texture |
 | **Jitter** | Randomizes grain start position -- adds organic movement |

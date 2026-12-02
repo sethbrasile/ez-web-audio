@@ -8,8 +8,8 @@ import { SoundController } from './controllers/sound-controller'
 /**
  * One-shot audio playback from an AudioBuffer.
  *
- * Sound is the core class for playing audio files. Each `.play()` call creates
- * a new AudioBufferSourceNode, allowing simultaneous overlapping playback.
+ * Calling `.play()` on a playing Sound retriggers the clip with a short release
+ * on the previous source. Separate Sound instances can play the same clip concurrently.
  * Use {@link Track} instead if you need pause/resume/seek functionality.
  *
  * Sound extends {@link BaseSound} and inherits all audio parameter controls
@@ -67,8 +67,7 @@ export class Sound<TMap extends BaseSoundEventMap & { [K in keyof TMap]: CustomE
   }
 
   /**
-   * Returns whether this sound is set to loop. Used by BaseSound.playAt() to
-   * skip the duration timeout when looping is enabled.
+   * Returns whether this sound is set to loop.
    * @protected
    */
   protected override get _isLooping(): boolean {
@@ -100,7 +99,7 @@ export class Sound<TMap extends BaseSoundEventMap & { [K in keyof TMap]: CustomE
    * since AudioBufferSourceNode is single-use.
    * @protected
    */
-  protected setup(): void {
+  protected setup(startTime = this.audioContext.currentTime): void {
     // Detach the old source if it exists (prevents memory leak from
     // accumulated nodes). If it is still audibly playing (retrigger), don't
     // hard-cut it at nonzero amplitude — that clicks. Route it through a
@@ -156,15 +155,14 @@ export class Sound<TMap extends BaseSoundEventMap & { [K in keyof TMap]: CustomE
     // end-of-sample fade that hasn't landed yet), then restore the user's
     // intended gain level in case a fadeOut() or other ramp left
     // gainNode.gain at 0 from the previous playback cycle.
-    this.gainNode.gain.cancelScheduledValues(this.audioContext.currentTime)
-    this.gainNode.gain.setValueAtTime(this._targetGain, this.audioContext.currentTime)
+    this.resetGainForPlayback(startTime)
 
     // Update controller with new source node so scheduled detune/param automation targets the active node
     this.controller.updateAudioSource(audioSourceNode)
 
     // Connect source to effect chain input
     this.wireConnections()
-    this.controller.setValuesAtTimes()
+    this.controller.setValuesAtTimes(startTime)
     // Note: onended cleanup is handled by BaseSound.playAt() to avoid overwrite chain (H-1 fix)
   }
 

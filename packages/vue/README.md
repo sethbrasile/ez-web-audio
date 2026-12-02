@@ -2,35 +2,41 @@
 
 Vue 3 composables for [ez-web-audio](https://sethbrasile.github.io/ez-web-audio) — reactive wrappers around the core library.
 
-Every core factory gets a composable with a uniform shape — `{ instance, loading, error, load }` — plus `useCleanup()` for automatic disposal on unmount and `useAudioContext()` for init state. Nothing touches an `AudioContext` until you call `load()`/`init()` from a user gesture, so components are SSR-safe by construction.
+Factory composables expose `instance`, `loading`, and `error` as refs. Call `load()` inside a browser gesture to create an instrument and `reset()` to replace it. A component can render on the server before either call.
 
-```
-npm install @ez-web-audio/vue
+The bindings target the 0.2.0 core. You can try them now in the [Vue drum machine](https://sethbrasile.github.io/ez-web-audio/examples/drum-machine-vue).
+
+```sh
+npm install ez-web-audio @ez-web-audio/vue
 ```
 
 ## Usage
+
+The first press starts a half-second tone. Subsequent presses reuse the instrument, and navigating away disposes it.
+
+<!-- typecheck -->
 
 ```vue
 <script setup lang="ts">
 import { useCleanup, useOscillator } from '@ez-web-audio/vue'
 
-const { instance: osc, loading, error, load } = useOscillator()
+const { loading, error, load } = useOscillator()
 const { register } = useCleanup()
 
-// First user interaction initializes audio — no separate "load" button.
-async function toggle(): Promise<void> {
-  if (!osc.value) {
-    register(await load({ frequency: 220, type: 'sawtooth' }))
-    osc.value!.play()
-    return
+async function playTone() {
+  try {
+    const tone = await load({ note: 'A4', type: 'triangle', gain: 0.2 })
+    register(tone).playFor(0.5)
   }
-  osc.value.isPlaying ? osc.value.stop() : osc.value.play()
+  catch {
+    // load() exposes its error to the template below.
+  }
 }
 </script>
 
 <template>
-  <button :disabled="loading" @click="toggle">
-    {{ loading ? 'Starting…' : osc?.isPlaying ? 'Stop' : 'Play' }}
+  <button type="button" :disabled="loading" @click="playTone">
+    {{ loading ? 'Starting…' : 'Play A4' }}
   </button>
   <p v-if="error" role="alert">
     {{ error.message }}
@@ -38,7 +44,7 @@ async function toggle(): Promise<void> {
 </template>
 ```
 
-`useCleanup().register(obj)` returns its argument and guarantees `stop()` then `dispose()` when the component unmounts — even if another registered object throws during cleanup.
+`useCleanup()` calls `stop()` and `dispose()` on registered instances when their component unmounts. A pending load that finishes after a reset discards its resource and rejects with `AbortError`.
 
 ## Composables
 
@@ -53,6 +59,13 @@ async function toggle(): Promise<void> {
 | `useLFO` | `createLFO` |
 | `useTransport` | `createTransport` |
 | `useBeatTrack` | `createBeatTrack` (+ injects `wrapWith: reactive` so `Beat` state is reactive in templates; pass your own `wrapWith` to override) |
+| `useAnalyzer` | `createAnalyzer` |
+| `useFont` | `createFont` |
+| `useSequence` | `createSequence` |
+| `useSprite` | `createSprite` |
+| `useLayeredSound` | `createLayeredSound` |
+| `useWhiteNoise` | `createWhiteNoise` |
+| `useEnsureLoaded` | Coordinate first-use loading and ignore completions after unmount |
 | `useAudioContext` | `initAudio` — `{ ready, init }` |
 | `useCleanup` | disposal on unmount — `{ register, disposeAll }` |
 

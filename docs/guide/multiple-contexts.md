@@ -19,6 +19,8 @@ for most applications. But advanced use cases sometimes need multiple contexts.
 
 Every factory function accepts an optional `AudioContext` as its first parameter:
 
+<!-- typecheck -->
+
 ```typescript
 import { createDelay, createOscillator, createSound } from 'ez-web-audio'
 
@@ -89,23 +91,27 @@ Signs you do **not** need multiple contexts:
 
 ## Full Example: Monitoring Output
 
+<!-- typecheck -->
+
 ```typescript
 import { createDelay, createSound, createTrack } from 'ez-web-audio'
 
 // Main mix — default speakers
 const mainCtx = new AudioContext()
 const music = await createTrack(mainCtx, 'song.mp3')
-const delay = createDelay(mainCtx, { time: 0.3, wet: 0.3 })
+const delay = createDelay(mainCtx, { time: 0.3, mix: 0.3 })
 music.addEffect(delay)
 
 // Monitor — headphones (if available)
 const monitorCtx = new AudioContext()
-await monitorCtx.setSinkId('headphone-device-id')
+if ('setSinkId' in monitorCtx && typeof monitorCtx.setSinkId === 'function') {
+  await monitorCtx.setSinkId('headphone-device-id') // ID of a permitted output device
+}
 const click = await createSound(monitorCtx, 'metronome.mp3')
 
 // Each context is independent
 music.play() // Goes to speakers
-click.play() // Goes to headphones
+click.play() // Uses the selected monitor output, or the default device
 
 // Clean up one without affecting the other
 monitorCtx.close() // click stops, music continues

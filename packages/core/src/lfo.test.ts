@@ -153,6 +153,58 @@ describe('lfo', () => {
       expect(lfo.isRunning).toBe(true)
     })
 
+    it.each(['frequency', 'detune'] as const)('keeps %s modulation on the current source until disconnected', async (param) => {
+      const osc = new Oscillator(ctx, { frequency: 220, detune: 80 })
+      const lfo = new LFO({ depth: 0.5 })
+      const createGain = vi.spyOn(ctx, 'createGain')
+      lfo.connect(osc, param, { depthUnit: 'ratio' }).start()
+      const depthGain = createGain.mock.results[0].value as GainNode
+      const connect = vi.spyOn(depthGain, 'connect')
+      const disconnect = vi.spyOn(depthGain, 'disconnect')
+      const initialParam = osc.audioSourceNode[param]
+      expect(depthGain.gain.value).toBe(param === 'frequency' ? 110 : 40)
+
+      await osc.play()
+      const firstParam = osc.audioSourceNode[param]
+      expect(disconnect).toHaveBeenCalledExactlyOnceWith(initialParam)
+      expect(connect).toHaveBeenCalledExactlyOnceWith(firstParam)
+
+      await osc.play()
+      const secondParam = osc.audioSourceNode[param]
+      expect(secondParam).not.toBe(firstParam)
+      expect(disconnect).toHaveBeenNthCalledWith(2, firstParam)
+      expect(connect).toHaveBeenNthCalledWith(2, secondParam)
+
+      lfo.disconnect(osc, param)
+      expect(disconnect).toHaveBeenNthCalledWith(3, secondParam)
+      await osc.play()
+      expect(connect).toHaveBeenCalledTimes(2)
+      osc.dispose()
+      lfo.dispose()
+    })
+
+    it('removes pitch modulation independently when the LFO or the target is disposed', async () => {
+      const osc = new Oscillator(ctx)
+      const vibrato = new LFO()
+      const detune = new LFO()
+      const createGain = vi.spyOn(ctx, 'createGain')
+      vibrato.connect(osc, 'frequency', { retrigger: true })
+      detune.connect(osc, 'detune', { syncLifecycle: true })
+      const frequencyGain = createGain.mock.results[0].value as GainNode
+      const detuneGain = createGain.mock.results[1].value as GainNode
+      const frequencyConnect = vi.spyOn(frequencyGain, 'connect')
+      const detuneDisconnect = vi.spyOn(detuneGain, 'disconnect')
+      await osc.play()
+      expect(vibrato.isRunning).toBe(true)
+      expect(detune.isRunning).toBe(true)
+      vibrato.dispose()
+      await osc.play()
+      expect(frequencyConnect).toHaveBeenCalledTimes(1)
+      osc.dispose()
+      expect(detuneDisconnect).toHaveBeenLastCalledWith(osc.audioSourceNode.detune)
+      detune.dispose()
+    })
+
     it('connect(effect, "frequency") wires to effect AudioParam', () => {
       const effect = new TestEffect(ctx)
       const lfo = new LFO()

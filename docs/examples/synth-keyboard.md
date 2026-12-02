@@ -49,6 +49,8 @@ Try the preset buttons to hear different envelope shapes:
 
 ## Code Example
 
+<!-- typecheck -->
+
 ```typescript
 import { createOscillator, frequencyMap } from 'ez-web-audio'
 
@@ -65,32 +67,36 @@ const synth = await createOscillator({
 })
 
 synth.changeGainTo(0.3)
-synth.play()
-
-// Stop when user releases key
-// The release envelope automatically fades out
-synth.stop()
+synth.playFor(0.5) // Hold A4 for half a second, then release it.
 ```
 
 ## Polyphonic Playback
 
-Multiple oscillators can play simultaneously. Track them in a Map to manage individual notes:
+Call `prepareKeys()` from an Enable Audio button. Once it resolves, wire the returned functions to key presses, key releases, and the keyboard’s teardown. Each pitch has its own oscillator so releasing C leaves E ringing.
+
+<!-- typecheck -->
 
 ```typescript
-const oscillators = new Map()
+import { createOscillator } from 'ez-web-audio'
 
-async function playNote(note: string) {
-  const frequency = frequencyMap[note]
-  const osc = await createOscillator({ frequency, envelope })
-  osc.play()
-  oscillators.set(note, osc)
-}
+export async function prepareKeys() {
+  const notes = ['C4', 'E4', 'G4'] as const
+  const keys = await Promise.all(notes.map(async note => [
+    note,
+    await createOscillator({
+      note,
+      type: 'triangle',
+      gain: 0.2,
+      envelope: { attack: 0.01, decay: 0.1, sustain: 0.5, release: 0.2 },
+    }),
+  ] as const))
+  const voices = new Map(keys)
+  type Note = typeof notes[number]
 
-function stopNote(note: string) {
-  const osc = oscillators.get(note)
-  if (osc) {
-    osc.stop()
-    oscillators.delete(note)
+  return {
+    press: (note: Note) => voices.get(note)?.play(),
+    release: (note: Note) => voices.get(note)?.stop(),
+    dispose: () => voices.forEach(voice => voice.dispose()),
   }
 }
 ```

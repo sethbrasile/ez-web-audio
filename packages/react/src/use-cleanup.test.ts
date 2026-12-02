@@ -26,6 +26,38 @@ describe('useCleanup', () => {
     expect(calls).toEqual(['stop', 'dispose'])
   })
 
+  it('disposes a late registration when its component has already unmounted', async () => {
+    const { result, unmount } = renderHook(() => useCleanup())
+    const register = result.current.register
+    const disposable = { stop: vi.fn(), dispose: vi.fn() }
+    const loading = Promise.resolve(disposable).then(register)
+    unmount()
+    expect(await loading).toBe(disposable)
+    register(disposable)
+    expect(disposable.stop).toHaveBeenCalledOnce()
+    expect(disposable.dispose).toHaveBeenCalledOnce()
+  })
+
+  it('reports async stop failures while still disposing the object and its siblings', async () => {
+    const failure = new Error('late stop failure')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { result, unmount } = renderHook(() => useCleanup())
+      const first = { stop: () => Promise.reject(failure), dispose: vi.fn() }
+      const second = { dispose: vi.fn() }
+      result.current.register(first)
+      result.current.register(second)
+      unmount()
+      expect(first.dispose).toHaveBeenCalledOnce()
+      expect(second.dispose).toHaveBeenCalledOnce()
+      await Promise.resolve()
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('stop()'), failure)
+    }
+    finally {
+      warn.mockRestore()
+    }
+  })
+
   it('survives objects that throw during cleanup and still cleans the rest', () => {
     const throwingStop = {
       stop: vi.fn(() => { throw new Error('stop boom') }),

@@ -82,6 +82,45 @@ describe('oscillator with ADSR envelope', () => {
       expect(osc.isPlaying).toBe(true)
     })
 
+    it('starts a future ADSR attack at the scheduled oscillator onset', async () => {
+      const osc = new Oscillator(audioContext, {
+        frequency: 55,
+        gain: 0.5,
+        envelope: { attack: 0.02, decay: 0.08, sustain: 0 },
+      })
+      const gain = osc.getGainNode().gain
+      const set = vi.spyOn(gain, 'setValueAtTime')
+      const ramp = vi.spyOn(gain, 'linearRampToValueAtTime')
+      const at = audioContext.currentTime + 0.5
+      await osc.playAt(at)
+
+      expect(osc.audioSourceNode.frequency.value).toBe(55)
+      expect(set).toHaveBeenCalledWith(0, at)
+      expect(ramp).toHaveBeenCalledWith(0.5, at + 0.02)
+      expect(ramp).toHaveBeenCalledWith(0, at + 0.02 + 0.08)
+      osc.dispose()
+    })
+
+    it('keeps a pluck quiet when the clock advances during graph construction', async () => {
+      const osc = new Oscillator(audioContext, { frequency: 220 })
+      let time = 2
+      Object.defineProperty(audioContext, 'currentTime', { get: () => time, configurable: true })
+      const createOscillator = audioContext.createOscillator.bind(audioContext)
+      vi.spyOn(audioContext, 'createOscillator').mockImplementation(() => {
+        time += 128 / 48000
+        return createOscillator()
+      })
+      const setGain = vi.spyOn(osc.getGainNode().gain, 'setValueAtTime')
+      osc.onPlaySet('gain').to(0).at(0)
+      osc.onPlaySet('gain').to(0.09).endingAt(0.003, 'linear')
+      await osc.play()
+      // A later unity-gain event would interrupt the attack at full scale.
+      const resetAt = setGain.mock.calls.find(([value]) => value === 1)![1]
+      const attackAt = setGain.mock.calls.find(([value]) => value === 0)![1]
+      expect(resetAt).toBeLessThanOrEqual(attackAt)
+      osc.dispose()
+    })
+
     it('passes configured gain to envelope as peak so attack does not overshoot', async () => {
       const applySpy = vi.spyOn(Envelope.prototype, 'applyTo')
       const osc = new Oscillator(audioContext, {

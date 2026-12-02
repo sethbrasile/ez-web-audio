@@ -20,7 +20,7 @@ const { getContext } = useAudioContext()
 const { instance: oscillator, load: loadOsc, reset: resetOsc } = useOscillator()
 let effect: EffectWrapper | null = null
 
-function makeDistortionCurve(amount: number): Float32Array {
+function makeDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
   const samples = 44100
   const curve = new Float32Array(samples)
   const deg = Math.PI / 180
@@ -102,7 +102,7 @@ function updateDistortionCurve() {
 
     // Access the underlying distortion node via the public .effect accessor on EffectWrapper.
     // effect.effect returns the original WaveShaperNode passed to wrapEffect().
-    if (effect.effect && effect.effect.curve !== undefined) {
+    if (effect.effect instanceof WaveShaperNode) {
       effect.effect.curve = newCurve
     }
   }

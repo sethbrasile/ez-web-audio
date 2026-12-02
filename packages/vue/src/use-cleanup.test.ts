@@ -63,6 +63,61 @@ describe('useCleanup', () => {
     warnSpy.mockRestore()
   })
 
+  it('disposes an async registration that arrives after unmount', async () => {
+    const resource = { stop: vi.fn(), dispose: vi.fn() }
+    const { result, unmount } = mount(useCleanup)
+    const registered = Promise.resolve(resource).then(result.register)
+
+    unmount()
+
+    expect(await registered).toBe(resource)
+    expect(resource.stop).toHaveBeenCalledTimes(1)
+    expect(resource.dispose).toHaveBeenCalledTimes(1)
+    result.register(resource)
+    result.disposeAll()
+    expect(resource.dispose).toHaveBeenCalledTimes(1)
+  })
+
+  it('retains a re-registration for the next manual cleanup', () => {
+    const { result, unmount } = mount(useCleanup)
+    const resource = { dispose: vi.fn() }
+    resource.dispose.mockImplementationOnce(() => result.register(resource))
+    result.register(resource)
+    result.disposeAll()
+    expect(resource.dispose).toHaveBeenCalledOnce()
+    result.disposeAll()
+    expect(resource.dispose).toHaveBeenCalledTimes(2)
+    unmount()
+  })
+
+  it('accepts new registrations after a manual disposeAll()', () => {
+    const { result, unmount } = mount(useCleanup)
+    const resource = { dispose: vi.fn() }
+
+    result.disposeAll()
+    result.register(resource)
+    expect(resource.dispose).not.toHaveBeenCalled()
+    unmount()
+    expect(resource.dispose).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports asynchronous stop failures and still invokes dispose', async () => {
+    const failure = new Error('async stop failed')
+    const resource = { stop: vi.fn().mockRejectedValue(failure), dispose: vi.fn() }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { result, unmount } = mount(useCleanup)
+      result.register(resource)
+      unmount()
+      await Promise.resolve()
+      expect(resource.dispose).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('stop()'), failure)
+    }
+    finally {
+      warn.mockRestore()
+    }
+  })
+
   it('register returns its argument (identity)', () => {
     const disposable = { stop: vi.fn(), dispose: vi.fn() }
     let returned: typeof disposable | undefined
