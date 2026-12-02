@@ -33,15 +33,13 @@ const cleanup = useCleanup()
 const { instance: oscillator, load: loadOsc, reset: resetOsc } = useOscillator()
 const { instance: lfo, load: loadLfo, reset: resetLfo } = useLFO()
 let filter: FilterEffect | null = null
-let filterAttached = false
 let animationFrameId: number | null = null
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 let animationPhase = 0
 let lastFrameTime = 0
 let themeObserver: MutationObserver | null = null
 
-// Logarithmic rate mapping: 0-100 -> ~0.1-20 Hz
-// Midpoint (50) -> ~3.2 Hz, which falls squarely in the tremolo/vibrato range
+// Logarithmic rate mapping: 0–100 gives 0.1–10 Hz, with 1 Hz at the midpoint.
 const rate = computed(() => {
   return 0.1 * (100 ** (rateSlider.value / 100))
 })
@@ -113,6 +111,11 @@ function connectLFOToTab() {
     return
 
   lfo.value.disconnect()
+  if (filter && activeTab.value !== 'filter') {
+    oscillator.value.removeEffect(filter)
+    filter.dispose()
+    filter = null
+  }
 
   switch (activeTab.value) {
     case 'tremolo':
@@ -122,13 +125,11 @@ function connectLFOToTab() {
       lfo.value.connect(oscillator.value, 'frequency', { depth: computeDepthForTab(), depthUnit: 'cents' })
       break
     case 'filter':
-      if (filter && !filterAttached) {
+      if (!filter) {
+        filter = createFilterEffect('bandpass', { frequency: 2000, q: 6 })
         oscillator.value.addEffect(filter)
-        filterAttached = true
       }
-      if (filter) {
-        lfo.value.connect(filter, 'frequency', { depth: computeDepthForTab(), depthUnit: 'absolute' })
-      }
+      lfo.value.connect(filter, 'frequency', { depth: computeDepthForTab(), depthUnit: 'absolute' })
       break
   }
 }
@@ -155,10 +156,6 @@ async function playSound() {
     // 0.4 keeps the continuous sawtooth at parity with other demos' loudness —
     // tremolo depth is a ratio of this base, so peaks stay ≤ ~0.76 (was 1.33 at 0.7)
     osc.update('gain').to(0.4).as('ratio')
-
-    // Create filter for filter sweep tab — bandpass gives wah-pedal character
-    filter = createFilterEffect('bandpass', { frequency: 2000, q: 6 })
-    filterAttached = false
 
     // Create LFO
     const l = cleanup.register(await loadLfo({
@@ -204,7 +201,6 @@ function stopSound() {
   resetOsc()
 
   filter = null
-  filterAttached = false
   playing.value = false
 }
 
@@ -216,9 +212,9 @@ function applyPreset(preset: { tab: TabType, rate: number, depth: number, wavefo
 }
 
 const presets = [
-  // rate=52 -> ~1.7 Hz: clearly perceptible slow tremolo
+  // rate=52 gives about 1.1 Hz
   { name: 'Slow Tremolo', tab: 'tremolo' as TabType, rate: 52, depth: 70, waveform: 'sine' as const },
-  // rate=75 -> ~5.6 Hz: sits in the classical vibrato 5-7 Hz range
+  // rate=75 gives about 3.2 Hz
   { name: 'Fast Vibrato', tab: 'vibrato' as TabType, rate: 75, depth: 45, waveform: 'sine' as const },
   // Wah Pedal: bandpass filter sweep — resonant mid-peak character
   { name: 'Wah Pedal', tab: 'filter' as TabType, rate: 35, depth: 55, waveform: 'triangle' as const },

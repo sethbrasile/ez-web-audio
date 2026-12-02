@@ -19,7 +19,7 @@ import LFODemo from '../.vitepress/theme/components/LFODemo.vue'
 
 <llm-only>
 
-Interactive LFO modulation demo with three tabs: Tremolo (gain modulation), Vibrato (pitch modulation), and Filter Sweep (cutoff frequency modulation). Controls include rate slider (Hz), depth slider, waveform selector (sine/triangle/square/sawtooth/sample-and-hold), and preset buttons. A canvas displays the current LFO waveform in real time.
+Interactive LFO modulation demo with three tabs: Tremolo (gain modulation), Vibrato (pitch modulation), and Filter Sweep (bandpass center frequency modulation). Controls include rate slider (Hz), depth slider, waveform selector (sine/triangle/square/sawtooth), and preset buttons. A canvas displays the current LFO waveform in real time.
 
 </llm-only>
 
@@ -27,7 +27,7 @@ Interactive LFO modulation demo with three tabs: Tremolo (gain modulation), Vibr
 
 - **Tremolo** modulates the oscillator's gain (volume), creating a pulsing effect
 - **Vibrato** modulates the oscillator's frequency (pitch), creating a wobbling effect
-- **Filter Sweep** modulates a lowpass filter's cutoff frequency, creating a wah-like tone sweep
+- **Filter Sweep** moves a bandpass filter's center frequency, creating a wah-like tone sweep
 
 ### Code Example
 
