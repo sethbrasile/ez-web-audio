@@ -15,9 +15,7 @@ scope (dynamic import inside `init`); load idempotence + mounted-ref guards
 tested under StrictMode double-invocation; unmount-mid-load produces no setState
 warnings (tests in create-factory-hook.test.ts, use-cleanup.test.ts).
 
-**Examples?** YES — `examples/react-basic/` standalone app compiles (tsc +
-vite build against linked workspace packages); StackBlitz embed wired in the
-guide, live after publish (flagged for gate 3/4 verification).
+**Examples?** The guide now embeds the production build of `examples/react-basic/` on the same origin. The December 1 packed install built that app outside the workspace against the three candidate tarballs. A browser check exercised the first sample and oscillator playback, then confirmed silence after Stop.
 
 **Guide rewritten?** YES — `docs/examples/react-integration.md` teaches the
 shipped package; Seth's 2026-07-09 directive satisfied (real hooks, explicit

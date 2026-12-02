@@ -33,8 +33,6 @@ Non-blocking decisions (audio taste, minor scope, licensing-adjacent): take the
 recommendation, log question + decision to `M8-QUESTIONS.md`, keep going. Seth
 reviews the batch at the next gate.
 
-## Current position (2026-07-09)
+## Current position
 
-Phase 72 complete (72-01 workspace, 72-02 @ez-web-audio/vue). Phase 73 Task 0
-(inventory) committed (`ac43a17`). **Next: 73-01 Tasks 1–N** (refactor demos onto
-composables), then playbook order. 77-01 (React) parallel-ok any time after 72-02.
+[STATE.md](STATE.md) records the current phase and the next listening and release decisions.

@@ -47,11 +47,11 @@ All green → write `<phase>-VERIFICATION.md` (goal-backward: does the codebase 
 **Human gates — STOP execution and report to Seth:**
 
 1. **Design brief handoff** — after 74-01, Seth takes `DESIGN-BRIEF.md` to claude-design. Blocks 74-02 and Phase 76 UI tasks ONLY; continue with 72/73/75/77.
-2. **Listening checkpoint** — after Phase 75 exit gate. Blocks Phase 76.
+2. **Listening checkpoint** — Seth authorized Phase 76 to proceed on 2026-12-01 after the existing examples. Listening still gates candidate sign-off and Phase 78.
 3. **Full UAT** — after Phases 74, 75, 76, 77 all complete. Blocks Phase 78.
 4. **npm org + publish approval** — inside Phase 78 (see its plan).
 
-## Execution order
+## Original execution order (2026-07-09)
 
 ```
 FIRST: 74-01 (design brief) → hand to Seth (human gate 1)

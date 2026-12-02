@@ -27,4 +27,6 @@ The five deterministic lane waveforms each correlated above 0.99999 with the ori
 
 On the live docs page, switching between the three presets twice during playback produced peaks of 0.419, 0.385, 0.377, 0.413, 0.387 and 0.401 in successive 2.4-second windows, with no browser errors. Chromium counted 190 started sources and 190 ended sources after Stop, with at most 24 live at once. Before the core tempo correction a live tempo change had produced a 1.014 peak on Breaks.
 
+After switching to swung eighths, live preset peaks measured 0.441 for House, 0.379 for Boom Bap and 0.394 for Breaks. At 90 BPM and 55% swing, Boom Bap’s hats alternated between 272 and 394 ms. The earlier version played straight 333 ms intervals. The playhead now follows the same scheduled onset as the audio.
+
 The state, presets and codec passed 11 tests. Sequence and Transport passed 128 tests, including the new running and paused tempo-change cases. Seth's listening pass covers the musical balance, swing feel and preset choices.

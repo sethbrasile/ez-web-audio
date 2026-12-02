@@ -3,7 +3,7 @@
 **Project:** EZ Web Audio Library
 **Core Value:** Make the Web Audio API easy to use
 **Created:** 2026-01-31
-**Last Updated:** 2026-03-18
+**Last Updated:** 2026-12-01
 
 ## Milestones
 
@@ -14,7 +14,7 @@
 - ✅ **Milestone 5: Effects & Transport** — Phases 53-60 (complete)
 - ✅ **Milestone 6: DX & Discoverability** — Phases 61-66 (shipped 2026-03-08)
 - 🚧 **Milestone 7: Feature Demos** — Phases 67-71 + 71.1-71.6 (code complete, awaiting UAT)
-- 📋 **Milestone 8: Demo Excellence, Bindings & 0.2.0** — Phases 72-78 (planned 2026-07-09, starts after M7 UAT)
+- 🚧 **Milestone 8: Demo Excellence, Bindings & 0.2.0** — Phases 72–78. The bindings, demo refactor and Groovebox are implemented. Listening and release approval are pending.
 
 ## Phases
 
@@ -208,7 +208,7 @@ Inserted 2026-03-19 from deep review `2026-03-19-deep-review-m7-demos.md` (55 fi
 
 **Remaining before milestone close:** human UAT (`71-UAT.md`, 7 tests) + listen-through of all 6 demos.
 
-## Milestone 8: Demo Excellence, Bindings & 0.2.0 (Planned)
+## Milestone 8: Demo Excellence, Bindings & 0.2.0 (Awaiting UAT)
 
 **Milestone Goal:** Make the demos truly great, ship official Vue + React bindings, release 0.2.0, and announce publicly. Staying <1.0 until stability confidence is earned (user decision 2026-07-09).
 
@@ -221,7 +221,7 @@ Inserted 2026-03-19 from deep review `2026-03-19-deep-review-m7-demos.md` (55 fi
 - [x] **Phase 74: Demo design cohesion** — claude-design packet implemented: EWA token layer + Signal-green brand, 12-SFC kit (`kit/`), all 22 demos + PianoKeyboard restyled, dark/light parity, ≥44px touch, AA sweep, IA triage (2 renames adopted, structural items to M8-QUESTIONS). Exit gate green (1944+31 unit, 72/72 E2E). ✓ 2026-07-10
 - [~] **Phase 75: Demo sound quality** — Shared master bus (limiter + peak meter via new core `setMasterDestination` hook), objective loudness E2E (17 demos, 0.05 ≤ peak ≤ 0.985), gain-staged 4 clippers, preset audit. Code complete + exit gate green; **awaiting HUMAN GATE 2 (listening)** for candidate sign-off. Seth authorized Phase 76 implementation separately on 2026-12-01.
 - [x] **Phase 76: Groovebox showcase** — Flagship "everything together" demo: drum machine + bass synth + effects chain + transport/sequencer, state shareable via URL, embedded as homepage hero. The announcement centerpiece.
-- [x] **Phase 77: @ez-web-audio/react** — 15 hooks mirroring Vue 1:1 (uniform shape incl. reset), SSR/StrictMode-safe, 34 TDD tests, `examples/react-basic` StackBlitz app (embed live post-publish), integration guide rewritten on the real package. Exit gate green. ✓ 2026-07-10
+- [x] **Phase 77: @ez-web-audio/react** — The React hooks support SSR and StrictMode. The React integration guide embeds the built `examples/react-basic` app from the docs site. The packed-install check builds the example as a standalone consumer and renders both installed bindings on the server.
 - [ ] **Phase 78: Release 0.2.0 + announce** — GATED on full human UAT of all demos. Publish core 0.2.0 + both bindings, CHANGELOG, demo GIFs/og-images, announcement posts (angles: Howler manifest migration wedge, llms.txt AI-discoverability, interactive demos).
 
 **Requirements:** to be formalized via `/gsd-new-milestone` after M7 close (current REQUIREMENTS.md is M7-scoped and archives at milestone completion).

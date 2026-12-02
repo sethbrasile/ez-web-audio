@@ -1,17 +1,17 @@
 ---
 gsd_state_version: 1.0
-milestone: 7
-milestone_name: Feature Demos
+milestone: 8
+milestone_name: Demo Excellence, Bindings & 0.2.0
 status: awaiting_uat
 stopped_at: Groovebox and existing-example corrections implemented. Candidate listening, scope sign-off and npm publication remain open.
 last_updated: "2026-12-01"
 last_activity: Existing demos, both bindings and the Phase 76 showcase verified with packed consumers and browser audio measurements.
 progress:
-  total_phases: 11
-  completed_phases: 11
+  total_phases: 7
+  completed_phases: 5
   total_plans: 10
-  completed_plans: 10
-  percent: 100
+  completed_plans: 8
+  percent: 80
 ---
 
 # Project State: EZ Audio
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-07-09)
 
 **Core value:** Make the Web Audio API easy to use
-**Current milestone:** 7 — Feature Demos (5 phases + 6 deep-review fix phases, all code complete)
+**Current milestone:** 8 — Demo Excellence, Bindings & 0.2.0. Phases 72–74, 76 and 77 are complete. Phase 75 awaits listening. Phase 78 awaits release approval.
 
 ## Current Position
 
@@ -92,6 +92,6 @@ See .planning/PROJECT.md Key Decisions table for full history.
 
 ## Session Continuity
 
-Last session: 2026-07-10 (gate-2 round-3 fix work, all 12 beads closed)
-Stopped at: Round-3 complete; Seth deferred re-listen, queued 74-02 next
-Resume file: .planning/phases/74-demo-design-cohesion/74-02-RESUME.md
+The December 1 candidate includes the Groovebox, the playable React guide and corrections to audio timing, effects and framework cleanup. The [Groovebox verification](phases/76-groovebox-showcase/76-VERIFICATION.md) records the automated checks. Bead `ez-audio-a30` records the five Transport preset captures, including lead attacks, Shuffle intervals and silence after Stop.
+
+The next release decision follows Seth’s listening comparison and a physical iOS check under `ez-audio-32u.4`. The release rehearsal is recorded on `ez-audio-32u.7`.
