@@ -47,6 +47,8 @@ if ([createSound, useVueSound, useReactSound].some(value => typeof value !== 'fu
 `
   await writeFile(join(consumer, 'imports.mjs'), imports)
   await writeFile(join(consumer, 'imports.mts'), imports)
+  // Render through the installed frameworks in a Node process with no Web Audio globals.
+  await cp(join(root, 'scripts/fixtures/packed-ssr.mjs'), join(consumer, 'ssr.mjs'))
   const snippets = []
   // Each marked fence is a separate module, just as if a reader pasted it
   // into a fresh TypeScript file. Keep compiler errors traceable to the page.
@@ -75,6 +77,7 @@ if ([createSound, useVueSound, useReactSound].some(value => typeof value !== 'fu
   assert(snippets.length > 0, 'No documentation examples selected for typechecking')
   console.log(`Checking ${snippets.length} documentation examples against the tarballs`)
   run('node', ['imports.mjs'])
+  run('node', ['ssr.mjs'])
   run('npm', ['exec', '--', 'tsc', '--noEmit', '--strict', '--jsx', 'react-jsx', '--module', 'NodeNext', '--target', 'ES2022', 'imports.mts', ...snippets])
   run('npm', ['run', 'build'])
 }
