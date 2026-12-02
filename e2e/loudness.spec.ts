@@ -56,8 +56,9 @@ const demos: Demo[] = [
 
 for (const demo of demos) {
   test(`${demo.name} — no clip, audible`, async ({ page }) => {
-    await page.goto(demo.path)
-    await page.waitForSelector('.VPContent', { timeout: 10000 })
+    // The static HTML already contains Play before the demo module attaches
+    // its handler. Wait for that initial load without priming audio playback.
+    await page.goto(demo.path, { waitUntil: 'networkidle' })
     // Listen before dispatching the gesture: a one-shot drum transient can
     // finish while Playwright is waiting for click() to return.
     const max = await sampleMaxPeak(page, 3000, () => demo.trigger(page))
@@ -73,7 +74,7 @@ for (const demo of demos) {
 // release tail or natural sample decay. A moving playhead alone cannot pass.
 for (const path of ['synth-keyboard', 'polysynth', 'soundfont-piano', 'xy-pad']) {
   test(`${path} — signal on first gesture, silence after release`, async ({ page }) => {
-    await page.goto(`examples/${path}`)
+    await page.goto(`examples/${path}`, { waitUntil: 'networkidle' })
     const control = path === 'xy-pad'
       ? page.getByRole('application')
       : page.getByRole('button', { name: /^Play C4$/ })

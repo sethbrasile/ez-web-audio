@@ -44,7 +44,7 @@ grains.jitter = 0.3 // More scatter = less repetitive
 | `grainSize` | seconds (min 0.01) | 0.1 | Duration of each grain |
 | `overlap` | seconds | 0.05 | Duration shared by adjacent grains |
 | `jitter` | 0-1 | 0 | Random position scatter |
-| `loop` | boolean | true | Loop when reaching buffer end |
+| `loop` | boolean | true | When your code advances `position`, use this flag to wrap at the buffer end or stop |
 
 ## Playback Control
 
