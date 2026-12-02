@@ -1,5 +1,17 @@
 # 75-01 Summary — Demo Sound Quality (Master Bus, Gain Staging, Preset Tuning)
 
+## December 2026 candidate measurements
+
+| Listening question | Measured on the production build |
+| --- | --- |
+| Do Transport presets clip, leak drum hits into a solo, or leave sound after Stop? | All five sustained presets peaked between 0.646 and 0.924, with zero clipped samples. A cold solo lead started zero drum sources. Before the fix a hi-hat reached 0.574 after Stop. The corrected output was silent. Shuffle at 96 BPM alternated 417 and 208 ms between hats at maximum swing. |
+| Does a pluck actually feed the delay? | In the 215–240 ms gap between attacks the wet path reached 0.032. The bypassed path was below 0.000001. The original graph cut off both tails. |
+| Are the three LFO modes distinct on first Play and after switching? | Fast Vibrato varied from 434.45 to 445.54 Hz on the first note. Reducing depth to zero held it at 440 Hz. Slow Tremolo varied the output RMS between 0.056 and 0.238. Wah Pedal moved the spectral centroid between 1270 and 2614 Hz. Leaving Wah restored the dry signal level. |
+| Does GrainPlayer preserve pitch while changing scan speed? | A 240 Hz calibration tone produced 120.12, 240.23 and 480.47 Hz at −12, 0 and +12 semitones at the same scan speed. At half and double speed, the output stayed at 240.23 Hz. On the shipped piano sample, disabling Loop stopped the cursor at the end and the next Play began at zero. |
+| Does either package quick start sound on first press? | The Vue and React README examples both played A4 at 439.9–440.2 Hz on the first and second click. Output was silent before interaction and after release and unmount. |
+
+These measurements narrow the listening checkpoint to musical choices such as the lead timbre, preset balance and swing feel. The full record of Seth’s earlier listening rounds follows below. The [Groovebox verification](../76-groovebox-showcase/76-VERIFICATION.md) covers the homepage and full editor.
+
 **Status:** Tasks 1–4 COMPLETE. Exit gate green (typecheck ✓, lint ✓ 0-errors, 1926 core + 31 vue tests ✓, build ✓, E2E **72/72** = 55 + 17 loudness). **STOPPED at HUMAN GATE 2 (Seth listening checkpoint).**
 
 ## Task 1 — Routing spike → core hook

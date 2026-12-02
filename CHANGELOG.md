@@ -122,15 +122,18 @@ All notable changes to this project will be documented in this file.
 - Resetting a pending Vue or React factory load discards the late resource. A superseded load that completes after reset rejects with `AbortError`. A new load can start immediately.
 - `Sound` and `Track` follow native playback completion, including after a speed change. A track scheduled for a future start can be stopped before it sounds.
 - Changing tempo during playback preserves the current beat and keeps sequences in time.
+- An LFO connected to oscillator frequency or detune before Play now modulates the first note and follows subsequent plays.
+- Scheduled oscillator envelopes and buffer gain automation start at the requested audio time. Retriggering a silent voice preserves the silence before its next onset.
+- The Transport example honors Shuffle and cold solo settings, the Effects Chain preserves delay tails between plucks, and GrainPlayer stops at the sample end with Loop off.
 - **AudioSprite `loop: true`** now actually loops — duration arg no longer passed to `source.start()` when looping
 - **Stale setTimeout** can no longer corrupt `_isPlaying` across rapid play/stop cycles — timeout IDs tracked and cancelled
 - **`Playable` interface** return types match async implementations (`Promise<void>`)
 - **`Sound` constructor** `opts` parameter typed as `BaseSoundOptions` (was `any`)
 - **`createFont()`** validates `response.ok` and wraps fetch in try/catch with descriptive errors
 - **`CLAUDE.md`** uses `.as('ratio')` (was `.from('ratio')`)
-- **Oscillator `setup()`** documents GainNode replacement risk in JSDoc
+- Oscillators retain their gain node across plays so connections made through `getGainNode()` remain valid.
 - `synthesis.md` uses `update('frequency')` instead of removed `changeFrequencyTo()`
-- `audio-routing.md` uses 1-arg `wrapEffect(node)` instead of 2-arg form
+- The audio routing guide constructs its sound and wrapped processor in the same audio context.
 
 ### Changed
 
