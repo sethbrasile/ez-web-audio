@@ -60,7 +60,7 @@ for (const demo of demos) {
     await page.waitForSelector('.VPContent', { timeout: 10000 })
     // Listen before dispatching the gesture: a one-shot drum transient can
     // finish while Playwright is waiting for click() to return.
-    const [max] = await Promise.all([sampleMaxPeak(page, 3000, true), demo.trigger(page)])
+    const max = await sampleMaxPeak(page, 3000, () => demo.trigger(page))
     // eslint-disable-next-line no-console
     console.log(`[loudness] ${demo.name.padEnd(20)} peak=${max.toFixed(4)}`)
     expect(max, `${demo.name}: meter missing`).toBeGreaterThanOrEqual(0)
@@ -78,7 +78,7 @@ for (const path of ['synth-keyboard', 'polysynth', 'soundfont-piano', 'xy-pad'])
       ? page.getByRole('application')
       : page.getByRole('button', { name: /^Play C4$/ })
     await control.hover()
-    const [attack] = await Promise.all([sampleMaxPeak(page, 350, true), page.mouse.down()])
+    const attack = await sampleMaxPeak(page, 350, () => page.mouse.down())
     let peak = attack
     await expect.poll(async () => {
       peak = Math.max(peak, await sampleMaxPeak(page, 200))
