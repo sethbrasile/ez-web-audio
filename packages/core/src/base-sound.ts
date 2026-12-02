@@ -182,16 +182,13 @@ export abstract class BaseSound<TMap extends BaseSoundEventMap & { [K in keyof T
   protected abstract wireConnections(): void
   protected abstract setup(startTime: number): void
 
-  /** Restore the user's gain and hold it until this source's automation starts. */
+  /** Restore the user's gain when this source's automation starts. */
   protected resetGainForPlayback(startTime: number): void {
     const { gain } = this.gainNode
-    // The clock can move a quantum while setup builds the new source. Keep
-    // the gain reset at or before the note's first automation event.
-    const resetAt = Math.min(this.audioContext.currentTime, startTime)
-    gain.cancelScheduledValues(resetAt)
-    gain.setValueAtTime(this._targetGain, resetAt)
-    if (startTime > resetAt)
-      gain.setValueAtTime(this._targetGain, startTime)
+    // The previous source still shares this gain during its release tail.
+    // Preserve its envelope until the new note's scheduled onset.
+    gain.cancelScheduledValues(startTime)
+    gain.setValueAtTime(this._targetGain, startTime)
   }
 
   /**

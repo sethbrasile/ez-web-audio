@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 
-test('a future oscillator attack and a timed buffer pulse render at the requested samples', async ({ page }) => {
+test.beforeEach(async ({ page }) => {
   // Serve the built public ESM modules in a clean origin with no demo audio graph.
   const dist = dirname(fileURLToPath(import.meta.resolve('ez-web-audio')))
   await page.route('https://audio.test/**', async (route) => {
@@ -14,6 +14,9 @@ test('a future oscillator attack and a timed buffer pulse render at the requeste
     await route.fulfill({ path: join(dist, file), contentType: 'text/javascript' })
   })
   await page.goto('https://audio.test/')
+})
+
+test('a future oscillator attack and a timed buffer pulse render at the requested samples', async ({ page }) => {
   const levels = await page.evaluate(async () => {
     const { createOscillator, createWhiteNoise } = await import(new URL('index.js', location.href).href) as typeof import('ez-web-audio')
     const sr = 48000
@@ -58,4 +61,28 @@ test('a future oscillator attack and a timed buffer pulse render at the requeste
   expect(levels.rampStart).toBeLessThan(0.05)
   expect(levels.rampEnd).toBeGreaterThan(0.3)
   expect(levels.tail).toBe(0)
+})
+
+test('scheduling a second note never reopens the first note during lookahead', async ({ page }) => {
+  const levels = await page.evaluate(async () => {
+    const { createOscillator } = await import(new URL('index.js', location.href).href) as typeof import('ez-web-audio')
+    const sampleRate = 48000
+    const ctx = new OfflineAudioContext(1, sampleRate, sampleRate)
+    const osc = await createOscillator(ctx, { frequency: 220, gain: 0.3 })
+    osc.onPlaySet('gain').to(0).at(0.1)
+    await osc.playAt(0)
+    const halfway = ctx.suspend(0.25)
+    const rendering = ctx.startRendering()
+    await halfway
+    await osc.playAt(0.5)
+    await ctx.resume()
+    const samples = (await rendering).getChannelData(0)
+    osc.dispose()
+    const peak = (start: number, end: number) => samples.subarray(start * sampleRate, end * sampleRate)
+      .reduce((max, value) => Math.max(max, Math.abs(value)), 0)
+    return [peak(0.01, 0.09), peak(0.11, 0.49), peak(0.51, 0.55)]
+  })
+  expect(levels[0]).toBeGreaterThan(0.1)
+  expect(levels[1]).toBe(0)
+  expect(levels[2]).toBeGreaterThan(0.1)
 })
