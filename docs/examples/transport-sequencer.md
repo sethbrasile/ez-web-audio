@@ -23,11 +23,11 @@ Interactive multi-track sequencer demo with Transport clock control. Five tracks
 
 ## How It Works
 
-The Transport clock is the heartbeat of the whole demo: a Worker-backed musical clock that every track locks to instead of running its own timer. It fires a `tick` event at every 16th note, which the UI uses to advance the step-grid playhead column in sync with playback, and it drives a 2-bar loop (`transport.loop = true`, `transport.loopEnd = '2m'`) so all 5 tracks restart together on every pass.
+One worker-backed Transport clock drives all five tracks. Each quarter note has 12 ticks, and the playhead moves one sixteenth note every three ticks. The two-bar loop keeps the drum patterns and melody sequences together.
 
 ### Drum Tracks via BeatTrack
 
-Each drum track (Kick, Snare, Hi-hat) is a `BeatTrack` that loads three sample variations and uses round-robin playback for a natural feel. Calling `syncTo(transport)` locks the beat track to the transport clock at whatever resolution it's given — this demo syncs all three drum lanes at 16th notes, while the melody tracks below run on their own musical-time `Sequence`, giving the whole rig multi-resolution sync from one shared clock:
+Each drum lane uses a `BeatTrack` with three sample variations. The track rotates through them on successive hits. Pass `noteType: 1 / 16` to `syncTo()` to place one pattern step on each sixteenth note.
 
 <!-- typecheck -->
 
@@ -56,34 +56,53 @@ Turn the swing knob down to `0` while Shuffle is playing and the groove flattens
 
 ### Melody Tracks via Sequence
 
-The Bass and Lead tracks use `createSequence()` to schedule notes at precise musical time positions, rather than syncing to a fixed grid like the drum lanes. `Sequence` events are addressed by raw beat number here (`0`, `1.5`, `2.5`...) but also support bar:beat:tick notation and note names (`'4n'`, `'8t'`) -- the same API expresses a bass line or a chord stab equally well. Because each preset supplies its own `length: '2m', loop: true`, matching the Transport's own `loopEnd = '2m'`, both the drum lanes and the melody sequences wrap back to the top of the pattern together.
+A `Sequence` calls each event with its scheduled audio time. Beat `0` starts the first bar, beat `4` starts the second, and beat `1.5` falls halfway between the second and third quarter notes. Each bass note or chord tone gets a fresh oscillator. Its gain falls to zero at the end of the decay, then its source stops.
 
-Each note gets its own `Oscillator` instead of one shared oscillator being retriggered -- reusing a single oscillator across triggers means a new note can race the previous note's release tail and click or screech. A chord stab (several notes at once, like the Lead track) is just several Oscillators triggered by the same sequence event:
+Call the following function from a Play button. It returns a cleanup function for Stop or unmount.
 
 <!-- typecheck -->
 
 ```typescript
-import { createOscillator, createSequence, createTransport } from 'ez-web-audio'
+import { createSequence, createTransport, getAudioContext, Oscillator } from 'ez-web-audio'
 
-const transport = await createTransport({ bpm: 96, timeSignature: [4, 4] })
-transport.loop = true
-transport.loopEnd = '2m'
+async function startBass() {
+  const ctx = await getAudioContext()
+  const transport = await createTransport(ctx, { bpm: 96, timeSignature: [4, 4] })
+  transport.loop = true
+  transport.loopEnd = '2m'
+  const sequence = createSequence(transport, { length: '2m', loop: true })
+  const voices = new Set<Oscillator>()
+  const envelope = { attack: 0.005, decay: 0.25, sustain: 0, release: 0.05 }
 
-// Each note decays to silence a quarter second after its scheduled start.
-const envelope = { attack: 0.005, decay: 0.25, sustain: 0, release: 0.05 }
-const e2 = await createOscillator({ note: 'E2', type: 'triangle', gain: 0.5, envelope })
-const g2 = await createOscillator({ note: 'G2', type: 'triangle', gain: 0.5, envelope })
-
-const bassSeq = createSequence(transport, { length: '2m', loop: true })
-bassSeq.at(0, time => e2.playAt(time)) // E2
-bassSeq.at(1.5, time => g2.playAt(time)) // G2
-
-transport.start()
+  for (const [beat, note] of [[0, 'E2'], [1.5, 'G2']] as const) {
+    sequence.at(beat, (time) => {
+      const voice = new Oscillator(ctx, { note, type: 'triangle', gain: 0.5, envelope })
+      voices.add(voice)
+      voice.once('end', () => {
+        voices.delete(voice)
+        voice.dispose()
+      })
+      voice.once('play', () => {
+        voice.audioSourceNode.stop(Math.max(time, ctx.currentTime) + envelope.attack + envelope.decay)
+      })
+      void voice.playAt(time)
+    })
+  }
+  transport.start()
+  return () => {
+    transport.stop()
+    for (const voice of voices)
+      voice.dispose()
+    voices.clear()
+    sequence.dispose()
+    transport.dispose()
+  }
+}
 ```
 
 ### Mute and Solo
 
-Drum tracks use `BeatTrack.muted` and `BeatTrack.solo` properties directly -- the library handles solo stacking natively. Melody tracks are guarded by a callback check: if any track is soloed, only soloed melody tracks fire their events:
+The demo applies the mute and solo buttons before the first note. Solo takes priority across all five lanes. Drum tracks receive their effective `muted` value, and melody callbacks check the same rule before starting a note. Pause and Stop also silence any drum hits that the clock has already scheduled.
 
 ```typescript
 function shouldPlay(name: 'bass' | 'lead'): boolean {
@@ -101,7 +120,7 @@ The `transport.on('tick')` event drives the step-grid highlight. Each tick carri
 ```typescript
 transport.on('tick', (e) => {
   const { bar, beat, tick } = e.detail
-  const step = ((bar - 1) * 16) + ((beat - 1) * 4) + tick
+  const step = ((bar - 1) * 16) + ((beat - 1) * 4) + Math.floor(tick / 3)
   currentStep.value = step % 32 // 32-step loop
   positionDisplay.value = `${bar}:${beat}` // bar : beat
 })
@@ -127,7 +146,7 @@ drumTrackInstance(key)?.setPattern(drumSteps[key])
 
 ### Preset Switching
 
-Switching presets updates BPM, swing, and all three drum patterns via `setPattern()`, then calls `seq.clear()` followed by re-registration for the bass and lead sequences. All of it is safe during live playback -- changes take effect on the next loop iteration, so a preset swap never clicks or glitches mid-bar.
+Choose a preset during playback to update the tempo, swing grid and drum patterns. The demo clears the two melody sequences, fades the previous voices and schedules the new notes from the current transport position. Shuffle swings eighth notes. Funk swings sixteenths.
 
 ## Demo Controls
 

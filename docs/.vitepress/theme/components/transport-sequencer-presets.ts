@@ -32,6 +32,8 @@ export interface TransportPreset {
   bpm: number
   /** 0–1, applied to transport.swing on preset select */
   swing: number
+  /** Beat fraction that receives the swing delay. Defaults to sixteenths. */
+  swingSubdivision?: number
   kick: DrumLanePattern
   snare: DrumLanePattern
   hihat: DrumLanePattern
@@ -634,6 +636,7 @@ const shuffle: TransportPreset = {
   name: 'Shuffle',
   bpm: 96,
   swing: 0.55,
+  swingSubdivision: 1 / 8,
   kick: {
     steps: [
       ACCENT,
