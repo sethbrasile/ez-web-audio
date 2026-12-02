@@ -77,21 +77,27 @@ async function recreateSynth(showMessage = false) {
   voiceHandles.clear()
   activeNotes.value = new Set()
 
-  // Create new synth with current settings
-  synthDirty.value = false
-  const s = await loadSynth({
-    maxVoices: maxVoices.value,
-    stealStrategy: stealStrategy.value,
-    type: waveType.value,
-    envelope: { ...envelope.value },
-  })
-  if (unmounted)
-    return
-  s.changeGainTo(0.3)
-  s.on('voicestolen', handleVoiceStolen)
-
-  // Start polling voice count now that we have a synth (L9)
-  startPolling()
+  do {
+    synthDirty.value = false
+    const s = await loadSynth({
+      maxVoices: maxVoices.value,
+      stealStrategy: stealStrategy.value,
+      type: waveType.value,
+      envelope: { ...envelope.value },
+    })
+    if (unmounted)
+      return
+    if (synthDirty.value) {
+      // A control changed during the unlock. Replace this synth before a
+      // waiting key press receives it.
+      resetSynth()
+    }
+    else {
+      s.changeGainTo(0.3)
+      s.on('voicestolen', handleVoiceStolen)
+      startPolling()
+    }
+  } while (synthDirty.value)
 }
 
 function ensureSynth(showMessage = false): Promise<void> {

@@ -1,6 +1,47 @@
 import { expect, test } from '@playwright/test'
 import { sampleMaxPeak } from './audio-meter'
 
+test('the visual playhead follows the swung eighth-note hats in Boom Bap', async ({ page }) => {
+  await page.goto('examples/groovebox')
+  const box = page.getByRole('region', { name: 'Groovebox' })
+  await box.getByRole('radio', { name: 'Boom Bap' }).click()
+  await box.getByRole('button', { name: 'Solo Hi-hat', exact: true }).click()
+
+  // Compare the DOM transition and the fourth hat on the same audio clock.
+  const observed = box.evaluate(element => new Promise<number[]>((resolve) => {
+    const hats: number[] = []
+    let ctx: BaseAudioContext
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (when = 0, ...rest) {
+      if (this.buffer && this.buffer.duration > 0.05) {
+        ctx = this.context
+        hats.push(when)
+      }
+      start.call(this, when, ...rest)
+    }
+    const observer = new MutationObserver(() => {
+      if (element.getAttribute('data-current-step') === '6') {
+        observer.disconnect()
+        AudioBufferSourceNode.prototype.start = start
+        resolve([hats[2] - hats[1], hats[3] - hats[2], ctx.currentTime - hats[3]])
+      }
+    })
+    observer.observe(element, { attributes: true, attributeFilter: ['data-current-step'] })
+  }))
+  await box.getByRole('button', { name: 'Play', exact: true }).click()
+  const [short, long, playheadLag] = await observed
+  await test.info().attach('Boom Bap timing in seconds', {
+    body: JSON.stringify({ short, long, playheadLag }),
+    contentType: 'application/json',
+  })
+  // At 90 BPM a straight eighth is 1/3 second. 55% swing shifts alternate
+  // eighths by 55% of the distance to triplet time (about 61 ms).
+  expect(short).toBeCloseTo(0.272, 2)
+  expect(long).toBeCloseTo(0.394, 2)
+  expect(playheadLag).toBeGreaterThanOrEqual(0)
+  await box.getByRole('button', { name: 'Stop', exact: true }).click()
+})
+
 test('homepage plays on intent and carries edits into a shareable two-bar pattern', async ({ page, context }) => {
   const audioRequests: string[] = []
   page.on('request', (req) => {

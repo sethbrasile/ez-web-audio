@@ -33,7 +33,7 @@ A 200 Hz sine oscillator plays through a switchable WaveShaper. Adjust the disto
 
 ## Wrap a native effect
 
-The button below plays a two-second comparison. The first second is dry. Halfway through, the Waveshaper mix rises to 70%. The curve maps each input sample to an output level. A steeper slope near zero gives the sine wave more high-frequency content.
+Add this button and its click handler to your page to hear a two-second comparison. The first second is dry. Halfway through, the Waveshaper mix rises to 70%. The curve maps each input sample to an output level. A steeper slope near zero gives the sine wave more high-frequency content.
 
 ```html
 <button id="compare-distortion">Compare dry and distorted</button>

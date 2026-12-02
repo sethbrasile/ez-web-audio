@@ -1,7 +1,7 @@
 import type { Ref } from 'vue'
 import type { DrumLane, GrooveboxState, LaneId } from './state'
 import { useCleanup, useSequence, useSound, useTransport, useWhiteNoise } from '@ez-web-audio/vue'
-import { createDelay, createFilterEffect, createReverb, getAudioContext, Oscillator, Sound } from 'ez-web-audio'
+import { audioContextAwareTimeout, createDelay, createFilterEffect, createReverb, getAudioContext, Oscillator, Sound } from 'ez-web-audio'
 import { withBase } from 'vitepress'
 import { ref, watch } from 'vue'
 import { getDemoMasterBus } from '../demo-master-bus'
@@ -37,7 +37,9 @@ const laneLevels: Record<LaneId, number> = {
 
 // A mixer belongs to one run. Stopping discards its delay and reverb tails,
 // so restarting on a new preset cannot bring the previous pattern back.
-function createMixer(ctx: AudioContext, buffers: DrumBuffers): Mixer {
+function createMixer(ctx: AudioContext, buffers: DrumBuffers, currentStep: Ref<number>): Mixer {
+  const clock = audioContextAwareTimeout(ctx)
+  const playheadTimers = new Set<number>()
   const output = ctx.createGain()
   output.connect(getDemoMasterBus(ctx).input)
   const mix = ctx.createGain()
@@ -124,6 +126,11 @@ function createMixer(ctx: AudioContext, buffers: DrumBuffers): Mixer {
 
   function step(s: GrooveboxState, index: number, time: number): void {
     const at = Math.max(ctx.currentTime, time)
+    const id = clock.setTimeout(() => {
+      playheadTimers.delete(id)
+      currentStep.value = index
+    }, (at - ctx.currentTime) * 1000)
+    playheadTimers.add(id)
     for (const lane of DRUM_LANES) {
       if (s.drums[lane][index] && laneAudible(s, lane))
         drum(lane, at)
@@ -137,6 +144,9 @@ function createMixer(ctx: AudioContext, buffers: DrumBuffers): Mixer {
   }
 
   function dispose(): void {
+    for (const id of playheadTimers)
+      clock.clearTimeout(id)
+    playheadTimers.clear()
     const end = ctx.currentTime + 0.008
     output.gain.setValueAtTime(1, ctx.currentTime)
     output.gain.linearRampToValueAtTime(0, end)
@@ -196,12 +206,10 @@ export function useGroovebox(state: Readonly<Ref<GrooveboxState>>): GrooveboxEng
         return
       tp.loopEnd = '2m'
       tp.loop = true
+      tp.swingSubdivision = 1 / 8
       for (let index = 0; index < STEPS; index++) {
         seq.at(index / 4, time => mixer?.step(pattern, index, time))
       }
-      tp.on('tick', ({ detail: { bar, beat, tick } }) => {
-        currentStep.value = ((bar - 1) * 16 + (beat - 1) * 4 + Math.floor(tick / 3)) % STEPS
-      })
     }
     const url = (sample: string): string => withBase(`/audio/drum-samples/${sample}.wav`)
     const [k, s, h, c] = await Promise.all([
@@ -212,7 +220,7 @@ export function useGroovebox(state: Readonly<Ref<GrooveboxState>>): GrooveboxEng
     ])
     if (!requested || unmounted)
       return
-    mixer = createMixer(ctx, { kick: k.audioBuffer, snare: s.audioBuffer, hihat: h.audioBuffer, clap: c.audioBuffer })
+    mixer = createMixer(ctx, { kick: k.audioBuffer, snare: s.audioBuffer, hihat: h.audioBuffer, clap: c.audioBuffer }, currentStep)
     applyState(pattern)
     tp.start()
     playing.value = true

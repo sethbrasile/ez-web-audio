@@ -37,6 +37,7 @@ Use a lowpass filter on noise to hear the cutoff clearly. Add the button and sli
 <!-- typecheck -->
 
 ```typescript
+import type { Sound } from 'ez-web-audio'
 import { createFilterEffect, createWhiteNoise } from 'ez-web-audio'
 
 const button = document.querySelector<HTMLButtonElement>('#filter-play')!
@@ -46,39 +47,42 @@ let stop: (() => void) | undefined
 button.onclick = async () => {
   if (stop) {
     stop()
-    stop = undefined
-    button.textContent = 'Play noise'
     return
   }
   button.disabled = true
+  let noise: Sound | undefined
+  function release() {
+    if (stop !== release)
+      return
+    stop = undefined
+    cutoff.oninput = null
+    noise?.dispose()
+    button.disabled = false
+    button.textContent = 'Play noise'
+  }
+  stop = release
   try {
-    const noise = await createWhiteNoise()
+    noise = await createWhiteNoise()
+    if (stop !== release) {
+      noise.dispose()
+      return
+    }
     const filter = createFilterEffect('lowpass', { frequency: cutoff.valueAsNumber, q: 1 })
     noise.changeGainTo(0.12)
     noise.addEffect(filter)
-    try {
-      await noise.play()
-    }
-    catch (error) {
-      noise.dispose()
-      throw error
-    }
+    await noise.play()
+    if (stop !== release)
+      return
     cutoff.oninput = () => { filter.frequency = cutoff.valueAsNumber }
-    stop = () => {
-      cutoff.oninput = null
-      noise.dispose()
-    }
     button.textContent = 'Stop noise'
-  }
-  finally {
     button.disabled = false
   }
+  catch (error) {
+    release()
+    throw error
+  }
 }
-window.addEventListener('pagehide', () => {
-  stop?.()
-  stop = undefined
-  button.textContent = 'Play noise'
-})
+window.addEventListener('pagehide', () => stop?.())
 ```
 
 ## Effect types
@@ -139,33 +143,37 @@ For a low shelf, midrange peak and high shelf in one effect, use `createEQ`. Thi
 <!-- typecheck -->
 
 ```typescript
+import type { Track } from 'ez-web-audio'
 import { createEQ, createTrack } from 'ez-web-audio'
 
 const preview = document.querySelector<HTMLButtonElement>('#eq-preview')!
 preview.onclick = async () => {
   preview.disabled = true
+  let track: Track | undefined
+  let closed = false
+  function release() {
+    if (closed)
+      return
+    closed = true
+    window.removeEventListener('pagehide', release)
+    track?.dispose()
+    preview.disabled = false
+  }
+  window.addEventListener('pagehide', release)
   try {
-    const track = await createTrack('/audio/song.mp3')
-    const release = () => {
+    track = await createTrack('/audio/song.mp3')
+    if (closed) {
       track.dispose()
-      preview.disabled = false
-      window.removeEventListener('pagehide', release)
+      return
     }
     track.once('end', release)
-    window.addEventListener('pagehide', release)
-    try {
-      const eq = createEQ({ lowFrequency: 320, highFrequency: 3200, low: 3 })
-      track.addEffect(eq)
-      track.changeGainTo(0.6)
-      await track.play()
-    }
-    catch (error) {
-      release()
-      throw error
-    }
+    const eq = createEQ({ lowFrequency: 320, highFrequency: 3200, low: 3 })
+    track.addEffect(eq)
+    track.changeGainTo(0.6)
+    await track.play()
   }
   catch (error) {
-    preview.disabled = false
+    release()
     throw error
   }
 }

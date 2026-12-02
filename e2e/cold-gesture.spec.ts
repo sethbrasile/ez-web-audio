@@ -6,6 +6,7 @@ declare global {
       resumeCalls: number
       oscillatorStarts: number
       sampleStarts: number
+      waveforms: OscillatorType[]
       release: () => void
     }
   }
@@ -26,6 +27,7 @@ test.beforeEach(async ({ page }) => {
       resumeCalls: 0,
       oscillatorStarts: 0,
       sampleStarts: 0,
+      waveforms: [] as OscillatorType[],
       release() {
         locked = false
         release()
@@ -42,6 +44,7 @@ test.beforeEach(async ({ page }) => {
     const startOsc = OscillatorNode.prototype.start
     OscillatorNode.prototype.start = function (...args) {
       counters.oscillatorStarts++
+      counters.waveforms.push(this.type)
       startOsc.apply(this, args)
     }
     const startSample = AudioBufferSourceNode.prototype.start
@@ -51,6 +54,19 @@ test.beforeEach(async ({ page }) => {
       startSample.apply(this, args)
     }
   })
+})
+
+test('the first held PolySynth note uses a waveform selected during unlock', async ({ page }) => {
+  await page.goto('examples/polysynth')
+  const sine = page.getByRole('radio', { name: 'sine', exact: true })
+  await sine.click()
+  await expect(sine).toHaveAttribute('aria-checked', 'true')
+  await page.keyboard.down('a')
+  await expect.poll(() => page.evaluate(() => window.coldAudio.resumeCalls)).toBeGreaterThan(0)
+  await page.getByRole('radio', { name: 'square', exact: true }).click()
+  await page.evaluate(() => window.coldAudio.release())
+  await expect.poll(() => page.evaluate(() => window.coldAudio.waveforms)).toEqual(['square'])
+  await page.keyboard.up('a')
 })
 
 for (const path of ['synth-keyboard', 'polysynth', 'soundfont-piano', 'xy-pad']) {

@@ -286,14 +286,15 @@ Schedule callbacks at musical time divisions with Sequence:
 <!-- typecheck -->
 
 ```typescript
-import { createSequence, createSound, createTransport } from 'ez-web-audio'
+import { createSequence, createSound, createTransport, Sound } from 'ez-web-audio'
 
 const transport = await createTransport({ bpm: 120 })
-const bell = await createSound('/sounds/bell.mp3')
+const firstBell = await createSound('/sounds/bell.mp3')
+const secondBell = new Sound(firstBell.audioContext, firstBell.audioBuffer)
 
 const seq = createSequence(transport, { length: '2m', loop: true })
-seq.at('1:1:0', time => bell.playAt(time)) // Beat 1 of bar 1
-seq.at('2:1:0', time => bell.playAt(time)) // Beat 1 of bar 2
+seq.at('1:1:0', time => firstBell.playAt(time))
+seq.at('2:1:0', time => secondBell.playAt(time))
 
 transport.start()
 ```
@@ -341,38 +342,41 @@ Here's a complete example combining multiple features:
 ```typescript
 import { createDelay, createOscillator, createSound, createTrack } from 'ez-web-audio'
 
-// Wait for user interaction
-document.getElementById('start')?.addEventListener('click', async () => {
-  // Sound effect for UI feedback
-  const click = await createSound('/sounds/click.mp3')
-  click.changeGainTo(0.5)
+const start = document.querySelector<HTMLButtonElement>('#start')!
+start.onclick = async () => {
+  start.disabled = true
+  const resources: { dispose: () => void }[] = []
+  try {
+    const click = await createSound('/sounds/click.mp3')
+    resources.push(click)
+    click.changeGainTo(0.5)
 
-  // Background music with delay effect
-  const music = await createTrack('/music/background.mp3')
-  music.changeGainTo(0.3)
-  const delay = createDelay({ time: 0.25, feedback: 0.3, mix: 0.15 })
-  music.addEffect(delay)
-  music.play()
+    const music = await createTrack('/music/background.mp3')
+    resources.push(music)
+    music.changeGainTo(0.3)
+    music.addEffect(createDelay({ time: 0.25, feedback: 0.3, mix: 0.15 }))
 
-  // Synthesized notification sound
-  const notification = await createOscillator({
-    frequency: 880,
-    type: 'sine',
-    envelope: { attack: 0.01, decay: 0.1, sustain: 0, release: 0.1 }
-  })
+    const notification = await createOscillator({
+      frequency: 880,
+      type: 'sine',
+      envelope: { attack: 0.01, decay: 0.1, sustain: 0, release: 0.1 }
+    })
+    resources.push(notification)
+    await music.play()
 
-  // Wire up UI
-  document.querySelectorAll('button').forEach((btn) => {
-    btn.addEventListener('click', () => click.play())
-  })
-
-  document.getElementById('notify')?.addEventListener('click', () => {
-    notification.playFor(0.2)
-  })
-
-  document.getElementById('pause')?.addEventListener('click', () => music.pause())
-  document.getElementById('resume')?.addEventListener('click', () => music.resume())
-}, { once: true })
+    document.querySelectorAll('button').forEach((btn) => {
+      btn.addEventListener('click', () => click.play())
+    })
+    document.getElementById('notify')?.addEventListener('click', () => notification.playFor(0.2))
+    document.getElementById('pause')?.addEventListener('click', () => music.pause())
+    document.getElementById('resume')?.addEventListener('click', () => music.resume())
+  }
+  catch (error) {
+    for (const resource of resources) resource.dispose()
+    start.disabled = false
+    console.error('Could not start audio', error)
+  }
+}
 ```
 
 ## Next Steps
