@@ -5,7 +5,7 @@ description: Build and tweak an audio effects chain with delay, reverb, compress
 
 # Effects Chain
 
-Chain delay, reverb, compressor, and EQ effects. Toggle each on/off, adjust parameters in real time, reorder them to hear the sonic difference, and switch between an oscillator and an audio file source.
+Press Play to hear a four-note plucked pattern. Bypass the delay to hear which notes are echoes, then try the sustained oscillator or looping audio file through the same chain.
 
 <script setup>
 import EffectsChainDemo from '../.vitepress/theme/components/EffectsChainDemo.vue'
@@ -17,21 +17,23 @@ import EffectsChainDemo from '../.vitepress/theme/components/EffectsChainDemo.vu
 
 <llm-only>
 
-Interactive effects chain demo with four effects: Delay (time, feedback, mix), Reverb (decay, wet), Compressor (threshold, ratio), and EQ (low/mid/high gain). Each effect has bypass and reorder controls. A signal flow diagram shows the current chain order. Supports switching between an oscillator source and a loaded audio file.
+The demo lets you bypass, reorder and adjust four effects on a plucked pattern, a sustained oscillator or a looping audio file. Delay has time, feedback and mix controls. Reverb has decay, damping and mix controls. Compressor adjusts dynamics and EQ sets low, mid and high gain.
 
 </llm-only>
 
 ## How It Works
 
-Audio flows through the effects in a fixed signal path:
+The pattern uses a gain node to open and close each pluck before it reaches the first effect. The delay can repeat a note after the pluck ends, and the reverb can ring into the next step.
 
 ```
 Source → Effect 1 → Effect 2 → Effect 3 → Effect 4 → Output
 ```
 
-Each effect is inserted using `addEffects()`, which wires the effects into the audio graph in order. Reordering the effects changes the signal path -- putting compression before reverb sounds different from reverb before compression.
+The library connects effects in the order you add them. Put the compressor before the reverb to compress the incoming notes, or after it to compress the notes and their reflections together.
 
 ### Building a Chain
+
+Call `startChain()` from a Play button’s click handler. Keep the returned source and effects for the bypass, reorder and cleanup operations below.
 
 <!-- typecheck -->
 
@@ -44,16 +46,19 @@ import {
   createReverb,
 } from 'ez-web-audio'
 
-const source = await createOscillator({ frequency: 440, type: 'sawtooth' })
+export async function startChain() {
+  const source = await createOscillator({ frequency: 440, type: 'sawtooth', gain: 0.12 })
 
-const delay = createDelay({ time: 0.3, feedback: 0.4, mix: 0.3 })
-const reverb = createReverb({ decay: 2.5, mix: 0.35 })
-const compressor = createCompressor({ threshold: -24, ratio: 4 })
-const eq = createEQ({ low: 0, mid: 0, high: 2 })
+  const delay = createDelay({ time: 0.3, feedback: 0.4, mix: 0.3 })
+  const reverb = createReverb({ decay: 2.5, mix: 0.35 })
+  const compressor = createCompressor({ threshold: -24, ratio: 4 })
+  const eq = createEQ({ low: 0, mid: 0, high: 2 })
 
-// Effects are connected in array order
-source.addEffects([delay, reverb, compressor, eq])
-source.play()
+  // Effects are connected in array order
+  source.addEffects([delay, reverb, compressor, eq])
+  await source.play()
+  return { source, delay, reverb, compressor, eq }
+}
 ```
 
 ### Bypassing an Effect
@@ -65,28 +70,26 @@ delay.bypass = false // Effect re-enters the signal chain
 
 ### Reordering Effects
 
-Reorder by removing and re-adding effects in the new order:
+To move one effect, remove it and insert it at its new index.
 
 ```typescript
-// Move compressor before reverb
-source.removeEffect(reverb)
+// The delay stays first, followed by compressor, reverb and EQ.
 source.removeEffect(compressor)
-source.addEffects([compressor, reverb])
+source.addEffect(compressor, 1)
 ```
 
 ### Cleanup
 
 ```typescript
-source.stop()
-source.dispose() // Disconnects all effects and releases audio nodes
+source.dispose() // Stops playback and disposes the effects attached to the source
 ```
 
 ## Effect Parameters
 
 | Effect | Key Parameters | Notes |
 |--------|---------------|-------|
-| **Delay** | `time` (0-1s), `feedback` (0-1), `mix` (0-1) | Higher feedback = longer echo tail |
-| **Reverb** | `decay` (seconds), `wet` (0-1) | Simulates room reflections |
+| **Delay** | `time` (0.05–1s), `feedback` (0–0.9), `mix` (0-1) | Higher feedback = longer echo tail |
+| **Reverb** | `decay` (seconds), `damping` (0–1), `mix` (0–1) | Simulates room reflections |
 | **Compressor** | `threshold` (dBFS), `ratio` (N:1) | Reduces dynamic range |
 | **EQ** | `low`, `mid`, `high` (dB gain) | Three-band shelving/peak EQ |
 
