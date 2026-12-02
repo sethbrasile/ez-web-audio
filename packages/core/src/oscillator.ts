@@ -97,6 +97,26 @@ const FILTERS: BiquadFilterType[] = [
   'allpass',
 ]
 
+type SourceListener = (source: OscillatorNode) => void
+const sourceListeners = new WeakMap<Oscillator, Set<SourceListener>>()
+
+/**
+ * Follow the single-use native source before each note starts.
+ * @internal
+ */
+export function onOscillatorSourceChange(target: Oscillator, listener: SourceListener): () => void {
+  let listeners = sourceListeners.get(target)
+  if (!listeners) {
+    listeners = new Set()
+    sourceListeners.set(target, listeners)
+  }
+  listeners.add(listener)
+  return () => {
+    if (listeners.delete(listener) && !listeners.size)
+      sourceListeners.delete(target)
+  }
+}
+
 /**
  * Synthesizer that generates audio from oscillator waveforms.
  *
@@ -204,9 +224,10 @@ export class Oscillator extends BaseSound {
       throw new ValidationError(`Oscillator frequency must be greater than 0. Received: ${this.freq}`)
     }
 
-    // This is just to keep the null checks down, this oscillator instance will never be used
-    // Because it's created again when connections are established in wireConnections
+    // Pre-play connections calculate their depth from these intrinsic values.
     this.audioSourceNode = audioContext.createOscillator()
+    this.audioSourceNode.frequency.value = this.freq
+    this.audioSourceNode.detune.value = options?.detune ?? 0
     this.controller = new OscillatorController(this.audioSourceNode, this.gainNode, this.pannerNode)
 
     if (options && options.gain !== undefined)
@@ -390,6 +411,11 @@ export class Oscillator extends BaseSound {
     // wire everything up (connects source to effect chain)
     this.wireConnections()
     this.controller.setValuesAtTimes(startTime)
+    const listeners = sourceListeners.get(this)
+    if (listeners) {
+      for (const listener of listeners)
+        listener(oscillator)
+    }
   }
 
   /**

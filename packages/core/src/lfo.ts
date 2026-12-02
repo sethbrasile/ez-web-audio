@@ -4,6 +4,7 @@ import type { Oscillator } from './oscillator'
 import { smoothParamSet } from '@utils/param-smoothing'
 import { ValidationError } from './errors'
 import { GrainPlayer } from './grain-player'
+import { onOscillatorSourceChange } from './oscillator'
 import { PolySynth } from './poly-synth'
 
 /**
@@ -82,6 +83,8 @@ interface ConnectionRecord {
   target: LFOTarget
   paramName: string
   options: LFOConnectOptions
+  disposeListener: EventListener
+  unsubscribeSource?: () => void
   playListener?: EventListener
   stopListener?: EventListener
   endListener?: EventListener
@@ -120,7 +123,6 @@ export class LFO {
   private _audioContext: AudioContext | null = null
   private _isRunning = false
   private _connections: ConnectionRecord[] = []
-  private _disposeListeners = new Map<LFOTarget, EventListener>()
   private _disposed = false
 
   constructor(options?: LFOOptions) {
@@ -265,6 +267,15 @@ export class LFO {
       target,
       paramName,
       options: opts,
+      disposeListener: () => this.disconnect(target, paramName),
+    }
+
+    if ((paramName === 'frequency' || paramName === 'detune') && this._isOscillator(target)) {
+      record.unsubscribeSource = onOscillatorSourceChange(target, (source) => {
+        depthGain.disconnect(record.audioParam)
+        record.audioParam = source[paramName]
+        depthGain.connect(record.audioParam)
+      })
     }
 
     // Set up lifecycle sync (H6: gated on the target's REAL event contract —
@@ -331,7 +342,7 @@ export class LFO {
     }
 
     // Register dispose event listener for cleanup
-    this._listenForDispose(target)
+    target.addEventListener('dispose', record.disposeListener)
 
     this._connections.push(record)
     return this
@@ -454,12 +465,6 @@ export class LFO {
     }
 
     this.disconnect()
-
-    // Remove all dispose event listeners (both BaseSound and BaseEffect targets)
-    for (const [target, handler] of this._disposeListeners) {
-      target.removeEventListener('dispose', handler)
-    }
-    this._disposeListeners.clear()
 
     this._disposed = true
   }
@@ -721,6 +726,8 @@ export class LFO {
   }
 
   private _removeConnection(conn: ConnectionRecord): void {
+    conn.unsubscribeSource?.()
+    conn.target.removeEventListener('dispose', conn.disposeListener)
     try {
       conn.depthGain.disconnect(conn.audioParam)
     }
@@ -751,16 +758,6 @@ export class LFO {
     }
   }
 
-  private _cleanupTarget(target: LFOTarget): void {
-    const toRemove = this._connections.filter(c => c.target === target)
-    for (const conn of toRemove) {
-      this._removeConnection(conn)
-    }
-    this._connections = this._connections.filter(c => c.target !== target)
-    // Remove the dispose listener so it doesn't linger after cleanup
-    this._disposeListeners.delete(target)
-  }
-
   private _createSampleAndHoldBuffer(frequency: number): AudioBuffer {
     const ctx = this._audioContext!
     const sampleRate = ctx.sampleRate
@@ -781,18 +778,6 @@ export class LFO {
     }
 
     return buffer
-  }
-
-  private _listenForDispose(target: LFOTarget): void {
-    // If already listening, skip (idempotent)
-    if (this._disposeListeners.has(target)) {
-      return
-    }
-
-    // Both BaseSound and BaseEffect now emit 'dispose' events
-    const handler = (() => this._cleanupTarget(target)) as EventListener
-    target.addEventListener('dispose', handler)
-    this._disposeListeners.set(target, handler)
   }
 
   private _updateAllDepthGains(): void {
